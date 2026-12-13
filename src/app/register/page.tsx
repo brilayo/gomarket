@@ -1,50 +1,12 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import CountrySelect from '@/components/CountrySelect';
+import { countryOrDefault, detectCountryCode, regionsFor } from '@/lib/countries';
 import { toWhatsAppNumber } from '@/lib/phone';
-
-const NIGERIAN_STATES = [
-  { name: 'Abia', emoji: '🌴' },
-  { name: 'Adamawa', emoji: '⛰️' },
-  { name: 'Akwa Ibom', emoji: '🛢️' },
-  { name: 'Anambra', emoji: '⚡' },
-  { name: 'Bauchi', emoji: '🦁' },
-  { name: 'Bayelsa', emoji: '🌊' },
-  { name: 'Benue', emoji: '🌾' },
-  { name: 'Borno', emoji: '🐪' },
-  { name: 'Cross River', emoji: '🌿' },
-  { name: 'Delta', emoji: '💧' },
-  { name: 'Ebonyi', emoji: '🍚' },
-  { name: 'Edo', emoji: '👑' },
-  { name: 'Ekiti', emoji: '📚' },
-  { name: 'Enugu', emoji: '⛏️' },
-  { name: 'FCT - Abuja', emoji: '🏛️' },
-  { name: 'Gombe', emoji: '💎' },
-  { name: 'Imo', emoji: '🌴' },
-  { name: 'Jigawa', emoji: '🏜️' },
-  { name: 'Kaduna', emoji: '🧶' },
-  { name: 'Kano', emoji: '🧵' },
-  { name: 'Katsina', emoji: '🐎' },
-  { name: 'Kebbi', emoji: '🌾' },
-  { name: 'Kogi', emoji: '🛶' },
-  { name: 'Kwara', emoji: '🐂' },
-  { name: 'Lagos', emoji: '🌆' },
-  { name: 'Nasarawa', emoji: '⛏️' },
-  { name: 'Niger', emoji: '⚡' },
-  { name: 'Ogun', emoji: '🪨' },
-  { name: 'Ondo', emoji: '🍫' },
-  { name: 'Osun', emoji: '🕊️' },
-  { name: 'Oyo', emoji: '🏛️' },
-  { name: 'Plateau', emoji: '⛰️' },
-  { name: 'Rivers', emoji: '🚢' },
-  { name: 'Sokoto', emoji: '🕌' },
-  { name: 'Taraba', emoji: '🌳' },
-  { name: 'Yobe', emoji: '🌅' },
-  { name: 'Zamfara', emoji: '🌾' }
-];
 
 const CATEGORIES = [
   { name: 'Phones & Tablets', emoji: '📱' },
@@ -74,7 +36,24 @@ export default function RegisterPage() {
   const [storeName, setStoreName] = useState('');
   const [whatsappPhone, setWhatsappPhone] = useState('');
   const [category, setCategory] = useState(CATEGORIES[0].name);
+  const [country, setCountry] = useState('NG');
   const [stateRegion, setStateRegion] = useState('Lagos');
+
+  // Pre-select the vendor's country from their browser on first load.
+  useEffect(() => {
+    const detected = detectCountryCode();
+    if (detected) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setCountry(detected);
+      setStateRegion(regionsFor(detected)[0] ?? '');
+    }
+  }, []);
+
+  const changeCountry = (code: string) => {
+    setCountry(code);
+    setStateRegion(regionsFor(code)[0] ?? '');
+  };
+  const countryInfo = countryOrDefault(country);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -94,8 +73,9 @@ export default function RegisterPage() {
         emailRedirectTo: window.location.origin + '/dashboard',
         data: {
           store_name: storeName,
-          whatsapp_phone: toWhatsAppNumber(whatsappPhone),
+          whatsapp_phone: toWhatsAppNumber(whatsappPhone, country),
           category,
+          country,
           state_region: stateRegion,
         },
       },
@@ -153,29 +133,41 @@ export default function RegisterPage() {
               />
             </div>
 
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1 uppercase tracking-wider">Country</label>
+              <CountrySelect
+                value={country}
+                onChange={changeCountry}
+                className="w-full h-10 bg-slate-50 border border-slate-200 rounded-xl px-3 text-xs text-slate-900 focus:outline-none focus:border-[#0066FF]"
+              />
+            </div>
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1 uppercase tracking-wider">WhatsApp Phone</label>
+                <div className="flex">
+                <span className="h-10 px-3 flex items-center bg-slate-100 border border-r-0 border-slate-200 rounded-l-xl text-xs font-bold text-slate-600">+{countryInfo.dial}</span>
                 <input
                   type="text"
                   required
                   value={whatsappPhone}
                   onChange={(e) => setWhatsappPhone(e.target.value)}
-                  placeholder="08030000000"
-                  className="w-full h-10 bg-slate-50 border border-slate-200 rounded-xl px-3 text-xs text-slate-900 focus:outline-none focus:border-[#0066FF]"
+                  placeholder="Your WhatsApp number"
+                  className="w-full h-10 bg-slate-50 border border-slate-200 rounded-r-xl px-3 text-xs text-slate-900 focus:outline-none focus:border-[#0066FF]"
                 />
+                </div>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1 uppercase tracking-wider">State / Region</label>
+                <label className="block text-xs font-bold text-slate-700 mb-1 uppercase tracking-wider">{countryInfo.regionLabel}</label>
                 <select
                   value={stateRegion}
                   onChange={(e) => setStateRegion(e.target.value)}
                   className="w-full h-10 bg-slate-50 border border-slate-200 rounded-xl px-3 text-xs text-slate-900 focus:outline-none focus:border-[#0066FF]"
                 >
-                  {NIGERIAN_STATES.map((st) => (
-                    <option key={st.name} value={st.name}>
-                      {st.emoji} {st.name}
+                  {countryInfo.regions.map((st) => (
+                    <option key={st} value={st}>
+                      {st}
                     </option>
                   ))}
                 </select>

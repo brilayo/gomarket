@@ -6,6 +6,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { toWhatsAppNumber } from '@/lib/phone';
 import { ADMIN_WHATSAPP } from '@/lib/config';
+import CountrySelect from '@/components/CountrySelect';
+import { ALL_COUNTRIES, formatPrice, getCountry, placeLabel } from '@/lib/countries';
 
 interface Product {
   id: string;
@@ -14,6 +16,7 @@ interface Product {
   currency: string;
   category: string;
   location: string;
+  country?: string;
   image_url_1: string;
   is_flash_sale?: boolean;
   is_sponsored?: boolean;
@@ -41,12 +44,7 @@ interface MemberProfile {
   created_at?: string;
 }
 
-const NIGERIAN_STATES = [
-  'All 36 States', 'Lagos', 'FCT Abuja', 'Rivers', 'Oyo', 'Kano', 'Edo', 'Delta', 'Anambra', 'Ogun', 'Kaduna',
-  'Abia', 'Adamawa', 'Akwa Ibom', 'Bayelsa', 'Benue', 'Borno', 'Cross River', 'Ebonyi', 'Ekiti',
-  'Enugu', 'Gombe', 'Imo', 'Jigawa', 'Katsina', 'Kebbi', 'Kogi', 'Kwara', 'Nasarawa', 'Niger',
-  'Ondo', 'Osun', 'Plateau', 'Sokoto', 'Taraba', 'Yobe', 'Zamfara'
-];
+const ALL_REGIONS = 'ALL';
 
 export default function AdminDashboard() {
   const supabase = createClient();
@@ -75,12 +73,14 @@ export default function AdminDashboard() {
 
   // Search & Filters
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedState, setSelectedState] = useState('All 36 States');
+  const [selectedCountry, setSelectedCountry] = useState(ALL_COUNTRIES);
+  const [selectedState, setSelectedState] = useState(ALL_REGIONS);
+  const adminCountry = getCountry(selectedCountry);
   const [filterType, setFilterType] = useState('all');
   const [kycFilter, setKycFilter] = useState<'all' | 'pending' | 'verified' | 'rejected'>('all');
 
   // Announcement & Banner State
-  const [announcementText, setAnnouncementText] = useState('🔥 Independence Flash Sales Live Across All 36 States!');
+  const [announcementText, setAnnouncementText] = useState('🔥 Independence Flash Sales Live Across Africa!');
   const [heroTitle, setHeroTitle] = useState('Buy & Sell Directly With Verified Vendors');
 
   // Verified Vendors Set
@@ -273,7 +273,7 @@ export default function AdminDashboard() {
   products.forEach(p => {
     const name = p.vendor_name || 'Verified Store';
     if (!vendorsMap.has(name)) {
-      vendorsMap.set(name, { name, count: 0, phone: toWhatsAppNumber(p.phone || p.whatsapp) || ADMIN_WHATSAPP, whatsapp: toWhatsAppNumber(p.whatsapp || p.phone) || ADMIN_WHATSAPP });
+      vendorsMap.set(name, { name, count: 0, phone: toWhatsAppNumber(p.phone || p.whatsapp, p.country) || ADMIN_WHATSAPP, whatsapp: toWhatsAppNumber(p.whatsapp || p.phone, p.country) || ADMIN_WHATSAPP });
     }
     vendorsMap.get(name).count += 1;
   });
@@ -282,13 +282,14 @@ export default function AdminDashboard() {
   const stateCounts: Record<string, number> = {};
   const categoryCounts: Record<string, number> = {};
   products.forEach(p => {
-    if (p.location) stateCounts[p.location] = (stateCounts[p.location] || 0) + 1;
+    const place = placeLabel(p.location, p.country || 'NG');
+    if (place) stateCounts[place] = (stateCounts[place] || 0) + 1;
     if (p.category) categoryCounts[p.category] = (categoryCounts[p.category] || 0) + 1;
   });
 
   const filteredProducts = products.filter(p => {
     const matchesSearch = !searchQuery || p.title.toLowerCase().includes(searchQuery.toLowerCase()) || (p.vendor_name && p.vendor_name.toLowerCase().includes(searchQuery.toLowerCase()));
-    const matchesState = selectedState === 'All 36 States' || p.location === selectedState;
+    const matchesState = (selectedCountry === ALL_COUNTRIES || (p.country || 'NG') === selectedCountry) && (selectedState === ALL_REGIONS || p.location === selectedState);
     const matchesType = 
       filterType === 'all' ? true :
       filterType === 'sponsored' ? (p.is_sponsored || p.is_featured) :
@@ -402,10 +403,12 @@ export default function AdminDashboard() {
         {/* TAB 1: LISTINGS */}
         {activeTab === 'listings' && (
           <div className="space-y-6">
-            <div className="bg-white border border-slate-200 rounded-3xl p-5 shadow-xs grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div className="bg-white border border-slate-200 rounded-3xl p-5 shadow-xs grid grid-cols-1 md:grid-cols-4 gap-3">
               <input type="text" placeholder="Search title or store name..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="w-full h-10 bg-slate-50 border px-3 rounded-xl text-xs font-bold" />
-              <select value={selectedState} onChange={(e) => setSelectedState(e.target.value)} className="w-full h-10 bg-slate-50 border px-3 rounded-xl text-xs font-bold">
-                {NIGERIAN_STATES.map(state => <option key={state} value={state}>{state}</option>)}
+              <CountrySelect includeAll value={selectedCountry} onChange={(code) => { setSelectedCountry(code); setSelectedState(ALL_REGIONS); }} className="w-full h-10 bg-slate-50 border px-3 rounded-xl text-xs font-bold" />
+              <select value={selectedState} disabled={!adminCountry} onChange={(e) => setSelectedState(e.target.value)} className="w-full h-10 bg-slate-50 border px-3 rounded-xl text-xs font-bold disabled:opacity-50">
+                <option value={ALL_REGIONS}>{adminCountry ? `All ${adminCountry.regionLabel}s` : 'All regions'}</option>
+                {adminCountry?.regions.map(state => <option key={state} value={state}>{state}</option>)}
               </select>
               <select value={filterType} onChange={(e) => setFilterType(e.target.value)} className="w-full h-10 bg-slate-50 border px-3 rounded-xl text-xs font-bold">
                 <option value="all">All Listings</option>
@@ -427,8 +430,8 @@ export default function AdminDashboard() {
                         <img src={item.image_url_1} alt={item.title} className="w-14 h-14 object-cover rounded-xl border" />
                         <div>
                           <h4 className="font-black text-xs">{item.title}</h4>
-                          <div className="text-[10px] text-slate-500 font-bold uppercase">🏪 {item.vendor_name || 'Store'} | 📍 {item.location} | 👀 {item.views_count || 0} views</div>
-                          <div className="text-xs font-black text-[#0066FF]">₦{Number(item.price).toLocaleString()}</div>
+                          <div className="text-[10px] text-slate-500 font-bold uppercase">🏪 {item.vendor_name || 'Store'} | 📍 {placeLabel(item.location, item.country)} | 👀 {item.views_count || 0} views</div>
+                          <div className="text-xs font-black text-[#0066FF]">{formatPrice(item.price, item.currency, item.country)}</div>
                         </div>
                       </div>
                       <div className="flex items-center gap-2">
@@ -636,7 +639,7 @@ export default function AdminDashboard() {
         {activeTab === 'analytics' && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-xs space-y-4">
-              <h3 className="text-sm font-black uppercase text-slate-900 border-b pb-3">Top States by Listing Volume</h3>
+              <h3 className="text-sm font-black uppercase text-slate-900 border-b pb-3">Top Locations by Listing Volume</h3>
               <div className="space-y-2">
                 {Object.entries(stateCounts).map(([state, count]) => (
                   <div key={state} className="flex justify-between items-center text-xs font-bold bg-slate-50 p-3 rounded-xl border">
@@ -690,7 +693,7 @@ export default function AdminDashboard() {
               <div className="space-y-4 text-xs font-bold">
                 <div>
                   <label className="block text-slate-700 mb-1">Platform Brand Name</label>
-                  <input type="text" defaultValue="goMarket NG" className="w-full h-11 bg-slate-50 border p-3 rounded-xl font-bold" />
+                  <input type="text" defaultValue="goMarket" className="w-full h-11 bg-slate-50 border p-3 rounded-xl font-bold" />
                 </div>
                 <button onClick={() => alert('Settings saved!')} className="w-full h-12 bg-blue-600 text-white font-black rounded-xl shadow">Save Configuration 💾</button>
               </div>
