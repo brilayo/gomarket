@@ -15,7 +15,7 @@ export default function InfoCenterPage() {
           <Link href="/" className="flex items-center gap-2">
             <span className="text-3xl">🛒</span>
             <div>
-              <h1 className="text-base font-black tracking-tight">goMarket <span className="text-[10px] bg-blue-500 text-white px-1.5 py-0.5 rounded font-bold">NG</span></h1>
+              <h1 className="text-base font-black tracking-tight">goMarket <span className="text-[10px] bg-blue-500 text-white px-1.5 py-0.5 rounded font-bold">AFRICA</span></h1>
               <p className="text-[9px] text-slate-400 font-bold uppercase tracking-wider">Legal Framework & Help Center</p>
             </div>
           </Link>
@@ -31,9 +31,9 @@ export default function InfoCenterPage() {
           <span className="bg-blue-600/20 text-blue-400 border border-blue-500/30 text-[10px] font-black uppercase px-3 py-1 rounded-full tracking-widest">
             Standard Legal & Operational Policies
           </span>
-          <h1 className="text-3xl sm:text-4xl font-black">goMarket NG Legal & Resource Hub</h1>
+          <h1 className="text-3xl sm:text-4xl font-black">goMarket Legal & Resource Hub</h1>
           <p className="text-xs text-slate-400 font-medium max-w-2xl mx-auto leading-relaxed">
-            Standardized operational policies designed to protect buyers, verified merchants, and platform infrastructure under Nigerian peer-to-peer commerce laws.
+            Standardized operational policies designed to protect buyers, verified merchants, and platform infrastructure for peer-to-peer commerce across Africa.
           </p>
 
           {/* Jump Bar */}
@@ -55,10 +55,10 @@ export default function InfoCenterPage() {
         <section id="about" className="bg-white border border-slate-200 rounded-3xl p-8 shadow-xs space-y-4 scroll-mt-24">
           <div className="flex items-center gap-2 text-blue-600 font-black text-xl border-b pb-3">
             <span>🏪</span>
-            <h2>1. About goMarket NG</h2>
+            <h2>1. About goMarket</h2>
           </div>
           <p className="text-xs text-slate-600 leading-relaxed">
-            goMarket NG is a specialized peer-to-peer (P2P) merchant directory and technological facilitator operating within the Federal Republic of Nigeria. Our infrastructure enables verified independent sellers, retail traders, and local businesses to create digital storefronts and list merchandise. We provide technological bridging that allows direct communication between prospective buyers and sellers via call and encrypted messaging protocols.
+            goMarket is a specialized peer-to-peer (P2P) merchant directory and technological facilitator headquartered in the Federal Republic of Nigeria and serving buyers and sellers across all 54 African countries. Our infrastructure enables verified independent sellers, retail traders, and local businesses to create digital storefronts and list merchandise. We provide technological bridging that allows direct communication between prospective buyers and sellers via call and encrypted messaging protocols.
           </p>
         </section>
 
@@ -73,26 +73,26 @@ export default function InfoCenterPage() {
             <div className="space-y-1">
               <h3 className="font-black text-slate-900 text-sm">2.1 Marketplace Facilitator Status (No Escrow or Payment Processing)</h3>
               <p>
-                goMarket NG operates strictly as a technological listing platform and advertising directory. Unless expressly indicated under a written corporate guarantee, goMarket NG does not hold escrow funds, take possession of physical inventory, manage banking transactions, or guarantee off-platform money transfers between buyers and sellers.
+                goMarket operates strictly as a technological listing platform and advertising directory. Unless expressly indicated under a written corporate guarantee, goMarket does not hold escrow funds, take possession of physical inventory, manage banking transactions, or guarantee off-platform money transfers between buyers and sellers.
               </p>
             </div>
 
             <div className="space-y-1">
               <h3 className="font-black text-slate-900 text-sm">2.2 Merchant Warranties & Product Declarations</h3>
               <p>
-                By publishing a listing on goMarket NG, vendors warrant and represent that:
+                By publishing a listing on goMarket, vendors warrant and represent that:
               </p>
               <ul className="list-disc pl-5 space-y-1 text-slate-600 font-medium">
                 <li>They hold full legal title and unencumbered ownership of all listed products.</li>
                 <li>Product images uploaded represent the exact, genuine physical item being offered.</li>
-                <li>Items sold comply with Nigerian Consumer Protection regulations and do not infringe on third-party trademarks or copyrights.</li>
+                <li>Items sold comply with the consumer protection regulations of the seller&apos;s country and do not infringe on third-party trademarks or copyrights.</li>
               </ul>
             </div>
 
             <div className="space-y-1">
               <h3 className="font-black text-slate-900 text-sm">2.3 Limitation of Liability</h3>
               <p>
-                Under no circumstances shall goMarket NG, its founders, operators, or technical affiliates be liable for any indirect, incidental, punitive, or consequential damages resulting from off-platform transactions, non-delivery of goods, defective merchandise, or financial misrepresentation committed by independent third-party users.
+                Under no circumstances shall goMarket, its founders, operators, or technical affiliates be liable for any indirect, incidental, punitive, or consequential damages resulting from off-platform transactions, non-delivery of goods, defective merchandise, or financial misrepresentation committed by independent third-party users.
               </p>
             </div>
 
@@ -150,7 +150,7 @@ export default function InfoCenterPage() {
           </div>
           <div className="space-y-3 text-xs text-slate-600 leading-relaxed">
             <p>
-              <strong>4.1 Data Minimization:</strong> goMarket NG collects only essential operational data required to publish storefronts (vendor name, contact numbers, general location, and listing media).
+              <strong>4.1 Data Minimization:</strong> goMarket collects only essential operational data required to publish storefronts (vendor name, contact numbers, general location, and listing media).
             </p>
             <p>
               <strong>4.2 Public Directory Consent:</strong> By registering as a vendor, merchants explicitly consent to displaying their business phone number and location on public product cards to allow prospective buyers to initiate trade contact.
@@ -168,7 +168,7 @@ export default function InfoCenterPage() {
             <h2>5. Careers & Regional Expansion</h2>
           </div>
           <p className="text-xs text-slate-600 leading-relaxed">
-            goMarket NG is expanding its regional merchant acquisition and field verification team across Lagos, Abuja, Port Harcourt, Ibadan, and Kano. We welcome applications for merchant onboarding agents, field quality assurance officers, and regional community leads.
+            goMarket is expanding its regional merchant acquisition and field verification team across Africa, starting with major commercial cities. We welcome applications for merchant onboarding agents, field quality assurance officers, and regional community leads.
           </p>
           <div className="pt-2">
             <a href="mailto:careers@gomarket.ng" className="inline-block bg-purple-600 hover:bg-purple-700 text-white font-black text-xs px-4 py-2.5 rounded-xl shadow transition">
@@ -200,7 +200,7 @@ export default function InfoCenterPage() {
 
       {/* Footer */}
       <footer className="bg-slate-900 text-slate-500 border-t border-slate-800 py-8 text-center text-xs font-bold">
-        <div>&copy; <CurrentYear /> goMarket Nigeria. All rights reserved. Peer-to-peer commerce directory.</div>
+        <div>&copy; <CurrentYear /> goMarket. All rights reserved. Peer-to-peer commerce directory.</div>
       </footer>
     </div>
   );

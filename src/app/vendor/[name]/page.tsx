@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/client';
 import Link from 'next/link';
 import CurrentYear from '@/components/CurrentYear';
 import { ADMIN_WHATSAPP } from '@/lib/config';
+import { currencySymbol, formatPrice, placeLabel } from '@/lib/countries';
 import { toWhatsAppNumber } from '@/lib/phone';
 
 interface Product {
@@ -13,6 +14,8 @@ interface Product {
   price: number;
   category: string;
   location: string;
+  country?: string;
+  currency?: string;
   image_url_1: string;
   image_url_2?: string;
   image_url_3?: string;
@@ -84,9 +87,9 @@ export default function VendorStorePage({ params }: { params: Promise<{ name: st
   const handleSendOffer = (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeOfferProduct || !offerPrice) return;
-    const phone = activeOfferProduct.whatsapp || activeOfferProduct.phone || ADMIN_WHATSAPP;
-    const message = `Hello, I'm ${offerName || 'a buyer'}. I want to make an offer of ₦${Number(offerPrice).toLocaleString()} for your item: "${activeOfferProduct.title}" (Listed at ₦${Number(activeOfferProduct.price).toLocaleString()}) on goMarket NG.`;
-    window.open(`https://wa.me/${toWhatsAppNumber(phone)}?text=${encodeURIComponent(message)}`, '_blank');
+    const phone = toWhatsAppNumber(activeOfferProduct.whatsapp || activeOfferProduct.phone, activeOfferProduct.country) || ADMIN_WHATSAPP;
+    const message = `Hello, I'm ${offerName || 'a buyer'}. I want to make an offer of ${formatPrice(offerPrice, activeOfferProduct.currency, activeOfferProduct.country)} for your item: "${activeOfferProduct.title}" (Listed at ${formatPrice(activeOfferProduct.price, activeOfferProduct.currency, activeOfferProduct.country)}) on goMarket.`;
+    window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`, '_blank');
     setActiveOfferProduct(null);
     setOfferPrice('');
     setOfferName('');
@@ -96,9 +99,9 @@ export default function VendorStorePage({ params }: { params: Promise<{ name: st
   const handleSendBulkInquiry = (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeBulkProduct) return;
-    const phone = activeBulkProduct.whatsapp || activeBulkProduct.phone || ADMIN_WHATSAPP;
-    const message = `Hello ${rawVendorName}, I am interested in purchasing ${bulkQuantity} units / bulk order for: "${activeBulkProduct.title}" listed on goMarket NG. ${bulkNotes ? `Notes: \${bulkNotes}` : ''}`;
-    window.open(`https://wa.me/${toWhatsAppNumber(phone)}?text=${encodeURIComponent(message)}`, '_blank');
+    const phone = toWhatsAppNumber(activeBulkProduct.whatsapp || activeBulkProduct.phone, activeBulkProduct.country) || ADMIN_WHATSAPP;
+    const message = `Hello ${rawVendorName}, I am interested in purchasing ${bulkQuantity} units / bulk order for: "${activeBulkProduct.title}" listed on goMarket. ${bulkNotes ? `Notes: ${bulkNotes}` : ''}`;
+    window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`, '_blank');
     setActiveBulkProduct(null);
     setBulkQuantity('5');
     setBulkNotes('');
@@ -106,21 +109,21 @@ export default function VendorStorePage({ params }: { params: Promise<{ name: st
 
   // Handle Restock Request
   const handleRequestRestock = (product: Product) => {
-    const phone = product.whatsapp || product.phone || ADMIN_WHATSAPP;
-    const message = `Hello ${rawVendorName}, I noticed that "${product.title}" is currently marked as Sold Out on goMarket NG. Please notify me when you restock!`;
-    window.open(`https://wa.me/${toWhatsAppNumber(phone)}?text=${encodeURIComponent(message)}`, '_blank');
+    const phone = toWhatsAppNumber(product.whatsapp || product.phone, product.country) || ADMIN_WHATSAPP;
+    const message = `Hello ${rawVendorName}, I noticed that "${product.title}" is currently marked as Sold Out on goMarket. Please notify me when you restock!`;
+    window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`, '_blank');
   };
 
   // Download Contact vCard
   const downloadVCard = () => {
     const firstProduct = products[0];
-    const phoneNum = firstProduct?.phone || firstProduct?.whatsapp || ADMIN_WHATSAPP;
+    const phoneNum = toWhatsAppNumber(firstProduct?.phone || firstProduct?.whatsapp, firstProduct?.country) || ADMIN_WHATSAPP;
     const vcardData = `BEGIN:VCARD
 VERSION:3.0
 FN:${rawVendorName} (goMarket Vendor)
-ORG:goMarket NG Verified Merchant
-TEL;TYPE=CELL:+${toWhatsAppNumber(phoneNum)}
-NOTE:Verified seller on goMarket NG Marketplace
+ORG:goMarket Verified Merchant
+TEL;TYPE=CELL:+${phoneNum}
+NOTE:Verified seller on goMarket Marketplace
 END:VCARD`;
 
     const blob = new Blob([vcardData], { type: 'text/vcard' });
@@ -173,7 +176,7 @@ END:VCARD`;
             <Link href="/" className="flex items-center gap-2">
               <span className="text-3xl">🛒</span>
               <div>
-                <h1 className="text-base font-black tracking-tight">goMarket <span className="text-[10px] bg-blue-500 text-white px-1.5 py-0.5 rounded font-bold">NG</span></h1>
+                <h1 className="text-base font-black tracking-tight">goMarket <span className="text-[10px] bg-blue-500 text-white px-1.5 py-0.5 rounded font-bold">AFRICA</span></h1>
                 <p className="text-[9px] text-slate-400 font-bold uppercase tracking-wider">Verified Merchant Store</p>
               </div>
             </Link>
@@ -193,7 +196,7 @@ END:VCARD`;
 
         {/* Storefront Notice Bar */}
         <div className="bg-blue-600 text-white text-[11px] font-bold py-2.5 px-4 text-center border-b border-blue-700 flex items-center justify-center gap-2">
-          <span>📢 <strong>Merchant Notice:</strong> Walk-in physical inspection & same-day waybill delivery available across Nigeria!</span>
+          <span>📢 <strong>Merchant Notice:</strong> Walk-in physical inspection & waybill delivery available. Ask the seller about delivery to your city!</span>
         </div>
 
         {/* Premium Store Hero Banner */}
@@ -235,7 +238,7 @@ END:VCARD`;
               <span className="absolute inset-y-0 left-0 flex items-center pl-3.5 text-slate-400 text-sm">🔍</span>
               <input
                 type="text"
-                placeholder={`Search inside ${rawVendorName}'s store (e.g. iPhone, Laptop, Lagos)...`}
+                placeholder={`Search inside ${rawVendorName}'s store (e.g. iPhone, Laptop, city)...`}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="w-full pl-10 pr-4 h-11 bg-slate-50 border border-slate-200 rounded-2xl text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 transition"
@@ -266,9 +269,9 @@ END:VCARD`;
           {/* Product Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
             {filteredProducts.map(product => {
-              const whatsappMsg = `Hello! I'm interested in your listing "${product.title}" priced at ₦${Number(product.price).toLocaleString()} in ${product.location} on goMarket NG. Is it still available?`;
+              const whatsappMsg = `Hello! I'm interested in your listing "${product.title}" priced at ${formatPrice(product.price, product.currency, product.country)} in ${placeLabel(product.location, product.country)} on goMarket. Is it still available?`;
               const isAvailable = product.is_available !== false;
-              const phoneNum = product.whatsapp || product.phone || ADMIN_WHATSAPP;
+              const phoneNum = toWhatsAppNumber(product.whatsapp || product.phone, product.country) || ADMIN_WHATSAPP;
               const productImages = [product.image_url_1, product.image_url_2, product.image_url_3, product.image_url_4, product.image_url_5].filter(Boolean);
 
               return (
@@ -292,7 +295,7 @@ END:VCARD`;
                     )}
                     
                     <div className="absolute top-2 left-2 bg-slate-900/80 backdrop-blur-xs text-white text-[9px] font-black px-2 py-0.5 rounded-lg uppercase">
-                      📍 {product.location}
+                      📍 {placeLabel(product.location, product.country)}
                     </div>
 
                     <button
@@ -308,13 +311,13 @@ END:VCARD`;
                     <Link href={`/product/${product.id}`} className="font-black text-xs text-slate-900 line-clamp-2 hover:text-blue-600 hover:underline leading-snug">
                       {product.title}
                     </Link>
-                    <div className="text-base font-black text-[#0066FF]">₦{Number(product.price).toLocaleString()}</div>
+                    <div className="text-base font-black text-[#0066FF]">{formatPrice(product.price, product.currency, product.country)}</div>
                   </div>
 
                   <div className="space-y-1.5 pt-2 border-t border-slate-100">
                     <div className="grid grid-cols-3 gap-1.5">
                       <a
-                        href={`https://wa.me/${toWhatsAppNumber(phoneNum)}?text=${encodeURIComponent(whatsappMsg)}`}
+                        href={`https://wa.me/${phoneNum}?text=${encodeURIComponent(whatsappMsg)}`}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="h-9 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-[9px] font-black flex items-center justify-center shadow-xs transition"
@@ -322,7 +325,7 @@ END:VCARD`;
                         WhatsApp
                       </a>
                       <a
-                        href={`tel:+${toWhatsAppNumber(phoneNum)}`}
+                        href={`tel:+${phoneNum}`}
                         className="h-9 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-[9px] font-black flex items-center justify-center shadow-xs transition"
                       >
                         Call 📞
@@ -364,10 +367,10 @@ END:VCARD`;
           <div className="space-y-3 lg:col-span-1">
             <div className="flex items-center gap-2 text-white">
               <span className="text-2xl">🛒</span>
-              <span className="font-black text-sm">goMarket NG</span>
+              <span className="font-black text-sm">goMarket</span>
             </div>
             <p className="text-[11px] text-slate-400 leading-relaxed">
-              Nigeria's premier direct merchant marketplace. Connecting buyers directly with verified vendors across all 36 states with zero middleman commissions.
+              Africa's direct merchant marketplace. Connecting buyers directly with verified vendors in all 54 African countries with zero middleman commissions.
             </p>
             <div className="pt-2">
               <Link href="/dashboard" className="inline-block bg-blue-600 hover:bg-blue-700 text-white font-black px-4 py-2 rounded-xl text-[10px] shadow">
@@ -409,7 +412,7 @@ END:VCARD`;
           </div>
         </div>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 flex flex-col sm:flex-row items-center justify-between text-center text-[10px] text-slate-500 font-bold gap-4">
-          <div>&copy; <CurrentYear /> goMarket Nigeria. All rights reserved. Direct peer-to-peer commerce.</div>
+          <div>&copy; <CurrentYear /> goMarket. All rights reserved. Direct peer-to-peer commerce.</div>
         </div>
       </footer>
 
@@ -428,7 +431,7 @@ END:VCARD`;
                 className="w-44 h-44 mx-auto rounded-xl"
               />
             </div>
-            <p className="text-[11px] text-slate-500 font-bold">Scan with any smartphone camera to view <strong>{rawVendorName}</strong>'s storefront on goMarket NG.</p>
+            <p className="text-[11px] text-slate-500 font-bold">Scan with any smartphone camera to view <strong>{rawVendorName}</strong>'s storefront on goMarket.</p>
           </div>
         </div>
       )}
@@ -446,7 +449,7 @@ END:VCARD`;
               <img src={activeBulkProduct.image_url_1} alt={activeBulkProduct.title} className="w-12 h-12 object-cover rounded-xl border" />
               <div>
                 <h4 className="font-black text-xs line-clamp-1">{activeBulkProduct.title}</h4>
-                <div className="text-xs font-black text-purple-700">₦{Number(activeBulkProduct.price).toLocaleString()} / unit</div>
+                <div className="text-xs font-black text-purple-700">{formatPrice(activeBulkProduct.price, activeBulkProduct.currency, activeBulkProduct.country)} / unit</div>
               </div>
             </div>
 
@@ -466,7 +469,7 @@ END:VCARD`;
               <div>
                 <label className="block text-slate-700 mb-1">Specific Requirements (Optional)</label>
                 <textarea
-                  placeholder="e.g., Requesting wholesale pricing for 10 units with Lagos Island delivery..."
+                  placeholder="e.g., Requesting wholesale pricing for 10 units with delivery to my city..."
                   value={bulkNotes}
                   onChange={(e) => setBulkNotes(e.target.value)}
                   rows={2}
@@ -515,8 +518,8 @@ END:VCARD`;
 
               <div className="flex items-center justify-between pt-2 border-t">
                 <div>
-                  <div className="text-sm font-black text-[#0066FF]">₦{Number(previewProduct.price).toLocaleString()}</div>
-                  <div className="text-[10px] text-slate-400 font-bold">📍 {previewProduct.location} State</div>
+                  <div className="text-sm font-black text-[#0066FF]">{formatPrice(previewProduct.price, previewProduct.currency, previewProduct.country)}</div>
+                  <div className="text-[10px] text-slate-400 font-bold">📍 {placeLabel(previewProduct.location, previewProduct.country)}</div>
                 </div>
                 <Link
                   href={`/product/${previewProduct.id}`}
@@ -543,7 +546,7 @@ END:VCARD`;
               <img src={activeOfferProduct.image_url_1} alt={activeOfferProduct.title} className="w-12 h-12 object-cover rounded-xl border" />
               <div>
                 <h4 className="font-black text-xs line-clamp-1">{activeOfferProduct.title}</h4>
-                <div className="text-xs font-black text-[#0066FF]">₦{Number(activeOfferProduct.price).toLocaleString()}</div>
+                <div className="text-xs font-black text-[#0066FF]">{formatPrice(activeOfferProduct.price, activeOfferProduct.currency, activeOfferProduct.country)}</div>
               </div>
             </div>
 
@@ -561,7 +564,7 @@ END:VCARD`;
               </div>
 
               <div>
-                <label className="block text-slate-700 mb-1">Proposed Price (₦)</label>
+                <label className="block text-slate-700 mb-1">Proposed Price ({currencySymbol(activeOfferProduct.country)})</label>
                 <input
                   type="number"
                   placeholder="Offer amount"

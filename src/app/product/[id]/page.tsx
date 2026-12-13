@@ -5,7 +5,8 @@ import { createClient } from '@/lib/supabase/client';
 import Link from 'next/link';
 import CurrentYear from '@/components/CurrentYear';
 import { ADMIN_WHATSAPP } from '@/lib/config';
-import { toWhatsAppNumber } from '@/lib/phone';
+import { currencySymbol, formatPrice, placeLabel } from '@/lib/countries';
+import { telLink, toWhatsAppNumber, whatsappLink } from '@/lib/phone';
 
 interface Product {
   id: string;
@@ -13,6 +14,8 @@ interface Product {
   price: number;
   category: string;
   location: string;
+  country?: string;
+  currency?: string;
   image_url_1: string;
   image_url_2?: string;
   image_url_3?: string;
@@ -106,9 +109,9 @@ export default function SingleProductPage({ params }: { params: Promise<{ id: st
   const handleSendOffer = (e: React.FormEvent) => {
     e.preventDefault();
     if (!product || !offerPrice) return;
-    const phone = product.whatsapp || product.phone || ADMIN_WHATSAPP;
-    const message = `Hello, I'm ${offerName || 'a buyer'}. I want to make an offer of ₦${Number(offerPrice).toLocaleString()} for your item: "${product.title}" (Listed at ₦${Number(product.price).toLocaleString()}) on goMarket NG.`;
-    window.open(`https://wa.me/${toWhatsAppNumber(phone)}?text=${encodeURIComponent(message)}`, '_blank');
+    const phone = toWhatsAppNumber(product.whatsapp || product.phone, product.country) || ADMIN_WHATSAPP;
+    const message = `Hello, I'm ${offerName || 'a buyer'}. I want to make an offer of ${formatPrice(offerPrice, product.currency, product.country)} for your item: "${product.title}" (Listed at ${formatPrice(product.price, product.currency, product.country)}) on goMarket.`;
+    window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`, '_blank');
     setShowOfferModal(false);
     setOfferPrice('');
     setOfferName('');
@@ -141,8 +144,8 @@ export default function SingleProductPage({ params }: { params: Promise<{ id: st
 
   const reportListing = () => {
     const adminPhone = ADMIN_WHATSAPP;
-    const message = `Hello Admin, I am reporting an issue/suspicious activity regarding listing ID: ${product?.id} ("${product?.title}") on goMarket NG. Please investigate.`;
-    window.open(`https://wa.me/${toWhatsAppNumber(adminPhone)}?text=${encodeURIComponent(message)}`, '_blank');
+    const message = `Hello Admin, I am reporting an issue/suspicious activity regarding listing ID: ${product?.id} ("${product?.title}") on goMarket. Please investigate.`;
+    window.open(`https://wa.me/${adminPhone}?text=${encodeURIComponent(message)}`, '_blank');
   };
 
   const copyListingLink = () => {
@@ -171,7 +174,7 @@ export default function SingleProductPage({ params }: { params: Promise<{ id: st
   }
 
   const imagesList = [product.image_url_1, product.image_url_2, product.image_url_3, product.image_url_4, product.image_url_5].filter(Boolean);
-  const whatsappMsg = `Hello! I'm interested in your listing "${product.title}" priced at ₦${Number(product.price).toLocaleString()} in ${product.location} on goMarket NG. Is it still available?`;
+  const whatsappMsg = `Hello! I'm interested in your listing "${product.title}" priced at ${formatPrice(product.price, product.currency, product.country)} in ${placeLabel(product.location, product.country)} on goMarket. Is it still available?`;
   const isAvailable = product.is_available !== false;
   const vendorDisplayName = product.vendor_name || product.seller_name || 'Verified Vendor';
 
@@ -184,7 +187,7 @@ export default function SingleProductPage({ params }: { params: Promise<{ id: st
             <Link href="/" className="flex items-center gap-2">
               <span className="text-3xl">🛒</span>
               <div>
-                <h1 className="text-base font-black tracking-tight">goMarket <span className="text-[10px] bg-blue-500 text-white px-1.5 py-0.5 rounded font-bold">NG</span></h1>
+                <h1 className="text-base font-black tracking-tight">goMarket <span className="text-[10px] bg-blue-500 text-white px-1.5 py-0.5 rounded font-bold">AFRICA</span></h1>
                 <p className="text-[9px] text-slate-400 font-bold uppercase tracking-wider">Direct Product View</p>
               </div>
             </Link>
@@ -272,13 +275,13 @@ export default function SingleProductPage({ params }: { params: Promise<{ id: st
                   <span className="bg-blue-50 text-blue-700 text-[10px] font-black px-3 py-1 rounded-full uppercase tracking-widest border border-blue-200">
                     🏷️ {product.category}
                   </span>
-                  <span className="text-xs font-bold text-slate-400 uppercase">📍 {product.location} State</span>
+                  <span className="text-xs font-bold text-slate-400 uppercase">📍 {placeLabel(product.location, product.country)}</span>
                 </div>
 
                 <h1 className="text-2xl sm:text-3xl font-black text-slate-900 leading-tight">{product.title}</h1>
 
                 <div className="flex items-baseline gap-3">
-                  <div className="text-3xl sm:text-4xl font-black text-[#0066FF]">₦{Number(product.price).toLocaleString()}</div>
+                  <div className="text-3xl sm:text-4xl font-black text-[#0066FF]">{formatPrice(product.price, product.currency, product.country)}</div>
                   <span className="text-[11px] font-black text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200">
                     Direct Merchant Price
                   </span>
@@ -332,7 +335,7 @@ export default function SingleProductPage({ params }: { params: Promise<{ id: st
               <div className="space-y-3 pt-6 border-t border-slate-100">
                 <div className="grid grid-cols-2 gap-3">
                   <a
-                    href={`https://wa.me/${toWhatsAppNumber(product.whatsapp || product.phone || ADMIN_WHATSAPP)}?text=${encodeURIComponent(whatsappMsg)}`}
+                    href={whatsappLink(product.whatsapp || product.phone || `+${ADMIN_WHATSAPP}`, product.country, whatsappMsg)}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="h-12 bg-emerald-600 hover:bg-emerald-700 text-white font-black rounded-xl text-xs flex items-center justify-center gap-2 shadow-md transition"
@@ -340,7 +343,7 @@ export default function SingleProductPage({ params }: { params: Promise<{ id: st
                     Chat on WhatsApp 💬
                   </a>
                   <a
-                    href={`tel:+${toWhatsAppNumber(product.phone || product.whatsapp || ADMIN_WHATSAPP)}`}
+                    href={telLink(product.phone || product.whatsapp || `+${ADMIN_WHATSAPP}`, product.country)}
                     className="h-12 bg-slate-900 hover:bg-slate-800 text-white font-black rounded-xl text-xs flex items-center justify-center gap-2 shadow-md transition"
                   >
                     Call Vendor 📞
@@ -383,7 +386,7 @@ export default function SingleProductPage({ params }: { params: Promise<{ id: st
                       <Link href={`/product/${vProd.id}`} className="font-black text-xs text-slate-900 line-clamp-1 hover:text-blue-600">
                         {vProd.title}
                       </Link>
-                      <div className="text-xs font-black text-[#0066FF] mt-0.5">₦{Number(vProd.price).toLocaleString()}</div>
+                      <div className="text-xs font-black text-[#0066FF] mt-0.5">{formatPrice(vProd.price, vProd.currency, vProd.country)}</div>
                     </div>
                     <Link
                       href={`/product/${vProd.id}`}
@@ -433,10 +436,10 @@ export default function SingleProductPage({ params }: { params: Promise<{ id: st
           <div className="space-y-3 lg:col-span-1">
             <div className="flex items-center gap-2 text-white">
               <span className="text-2xl">🛒</span>
-              <span className="font-black text-sm">goMarket NG</span>
+              <span className="font-black text-sm">goMarket</span>
             </div>
             <p className="text-[11px] text-slate-400 leading-relaxed">
-              Nigeria's premier direct merchant marketplace. Connecting buyers directly with verified vendors across all 36 states with zero middleman commissions.
+              Africa's direct merchant marketplace. Connecting buyers directly with verified vendors in all 54 African countries with zero middleman commissions.
             </p>
             <div className="pt-2">
               <Link href="/dashboard" className="inline-block bg-blue-600 hover:bg-blue-700 text-white font-black px-4 py-2 rounded-xl text-[10px] shadow">
@@ -478,7 +481,7 @@ export default function SingleProductPage({ params }: { params: Promise<{ id: st
           </div>
         </div>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 flex flex-col sm:flex-row items-center justify-between text-center text-[10px] text-slate-500 font-bold gap-4">
-          <div>&copy; <CurrentYear /> goMarket Nigeria. All rights reserved. Direct peer-to-peer commerce.</div>
+          <div>&copy; <CurrentYear /> goMarket. All rights reserved. Direct peer-to-peer commerce.</div>
         </div>
       </footer>
 
@@ -578,7 +581,7 @@ export default function SingleProductPage({ params }: { params: Promise<{ id: st
               <img src={product.image_url_1} alt={product.title} className="w-12 h-12 object-cover rounded-xl border" />
               <div>
                 <h4 className="font-black text-xs line-clamp-1">{product.title}</h4>
-                <div className="text-xs font-black text-[#0066FF]">Listed Price: ₦{Number(product.price).toLocaleString()}</div>
+                <div className="text-xs font-black text-[#0066FF]">Listed Price: {formatPrice(product.price, product.currency, product.country)}</div>
               </div>
             </div>
 
@@ -591,21 +594,21 @@ export default function SingleProductPage({ params }: { params: Promise<{ id: st
                   onClick={() => handleQuickDiscount(5)}
                   className="h-9 bg-blue-50 hover:bg-blue-100 text-blue-700 font-black rounded-xl text-[10px] border border-blue-200 transition"
                 >
-                  -5% (₦{(product.price * 0.95).toLocaleString()})
+                  -5% ({formatPrice(Math.round(product.price * 0.95), product.currency, product.country)})
                 </button>
                 <button
                   type="button"
                   onClick={() => handleQuickDiscount(10)}
                   className="h-9 bg-blue-50 hover:bg-blue-100 text-blue-700 font-black rounded-xl text-[10px] border border-blue-200 transition"
                 >
-                  -10% (₦{(product.price * 0.90).toLocaleString()})
+                  -10% ({formatPrice(Math.round(product.price * 0.90), product.currency, product.country)})
                 </button>
                 <button
                   type="button"
                   onClick={() => handleQuickDiscount(15)}
                   className="h-9 bg-blue-50 hover:bg-blue-100 text-blue-700 font-black rounded-xl text-[10px] border border-blue-200 transition"
                 >
-                  -15% (₦{(product.price * 0.85).toLocaleString()})
+                  -15% ({formatPrice(Math.round(product.price * 0.85), product.currency, product.country)})
                 </button>
               </div>
             </div>
@@ -624,7 +627,7 @@ export default function SingleProductPage({ params }: { params: Promise<{ id: st
               </div>
 
               <div>
-                <label className="block text-slate-700 mb-1">Proposed Price (₦)</label>
+                <label className="block text-slate-700 mb-1">Proposed Price ({currencySymbol(product.country)})</label>
                 <input
                   type="number"
                   placeholder="Enter your proposed price"

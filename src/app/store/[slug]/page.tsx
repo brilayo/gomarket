@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import CurrentYear from '@/components/CurrentYear';
 import { ADMIN_WHATSAPP } from '@/lib/config';
+import { formatPrice, placeLabel } from '@/lib/countries';
 import { toWhatsAppNumber } from '@/lib/phone';
 
 interface Product {
@@ -26,6 +27,7 @@ interface Product {
   vendor_id?: string;
   phone?: string;
   whatsapp?: string;
+  country?: string;
 }
 
 export default function VendorStorefrontPage() {
@@ -34,8 +36,9 @@ export default function VendorStorefrontPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [storeName, setStoreName] = useState('Vendor Store');
-  const [storeLocation, setStoreLocation] = useState('Nigeria');
+  const [storeLocation, setStoreLocation] = useState('');
   const [contactNumber, setContactNumber] = useState('');
+  const [storeCountry, setStoreCountry] = useState('NG');
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
 
   useEffect(() => {
@@ -58,8 +61,9 @@ export default function VendorStorefrontPage() {
         if (matched.length > 0) {
           setProducts(matched);
           setStoreName(matched[0].vendor_name || 'Verified Merchant');
-          setStoreLocation(matched[0].location || 'Nigeria');
-          setContactNumber(matched[0].whatsapp || matched[0].phone || ADMIN_WHATSAPP);
+          setStoreLocation(placeLabel(matched[0].location, matched[0].country || 'NG'));
+          setStoreCountry(matched[0].country || 'NG');
+          setContactNumber(matched[0].whatsapp || matched[0].phone || '');
         } else {
           setProducts(data.slice(0, 8)); // Fallback sample if exact slug match isn't found
         }
@@ -69,8 +73,8 @@ export default function VendorStorefrontPage() {
     fetchStorefrontData();
   }, [params.slug, supabase]);
 
-  const waNumber = contactNumber.replace(/[^0-9]/g, '') || ADMIN_WHATSAPP;
-  const mainWaLink = `https://wa.me/${toWhatsAppNumber(waNumber)}?text=${encodeURIComponent(`Hello ${storeName}, I am contacting you from your goMarket official storefront!`)}`;
+  const waNumber = toWhatsAppNumber(contactNumber, storeCountry) || ADMIN_WHATSAPP;
+  const mainWaLink = `https://wa.me/${waNumber}?text=${encodeURIComponent(`Hello ${storeName}, I am contacting you from your goMarket official storefront!`)}`;
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] font-sans text-slate-900 pb-20">
@@ -81,7 +85,7 @@ export default function VendorStorefrontPage() {
           <Link href="/" className="flex items-center gap-2">
             <span className="text-2xl">🛒</span>
             <div>
-              <h1 className="text-sm font-black tracking-tight">goMarket <span className="text-[10px] bg-blue-500 text-white px-1.5 py-0.5 rounded font-bold">NG</span></h1>
+              <h1 className="text-sm font-black tracking-tight">goMarket <span className="text-[10px] bg-blue-500 text-white px-1.5 py-0.5 rounded font-bold">AFRICA</span></h1>
               <p className="text-[9px] text-slate-400 font-bold uppercase tracking-wider">Official Storefront Directory</p>
             </div>
           </Link>
@@ -99,7 +103,7 @@ export default function VendorStorefrontPage() {
             🏪
           </div>
           <span className="bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-[10px] font-black uppercase px-3 py-1 rounded-full">
-            📍 {storeLocation} • Verified Merchant
+            📍 {storeLocation || 'Africa'} • Verified Merchant
           </span>
           <h2 className="text-2xl sm:text-4xl font-black tracking-tight">{storeName}</h2>
           <p className="text-xs sm:text-sm text-slate-300 font-medium max-w-xl mx-auto">
@@ -116,7 +120,7 @@ export default function VendorStorefrontPage() {
               <span>💬</span> Chat Store Owner
             </a>
             <a
-              href={`tel:+${toWhatsAppNumber(contactNumber)}`}
+              href={`tel:+${waNumber}`}
               className="h-11 px-6 bg-white/10 hover:bg-white/20 text-white font-black rounded-2xl text-xs flex items-center gap-2 transition-all border border-white/20"
             >
               <span>📞</span> Call Store
@@ -160,7 +164,7 @@ export default function VendorStorefrontPage() {
                       <div className="w-full h-full flex items-center justify-center text-xl">📦</div>
                     )}
                     <span className="absolute bottom-2.5 left-2.5 bg-slate-900/80 text-white text-[9px] font-bold px-2 py-0.5 rounded-md">
-                      📍 {item.location || storeLocation}
+                      📍 {item.location ? placeLabel(item.location, item.country || storeCountry) : storeLocation}
                     </span>
                   </div>
 
@@ -168,9 +172,9 @@ export default function VendorStorefrontPage() {
                     <span className="text-[10px] font-black text-slate-400 uppercase">{item.category}</span>
                     <h4 className="font-black text-slate-900 text-xs line-clamp-1">{item.title}</h4>
                     <div className="flex items-baseline gap-2">
-                      <span className="text-sm font-black text-[#0066FF]">{item.currency || '₦'}{Number(item.price).toLocaleString()}</span>
+                      <span className="text-sm font-black text-[#0066FF]">{formatPrice(item.price, item.currency, item.country)}</span>
                       {item.original_price && (
-                        <span className="text-[10px] text-slate-400 line-through">₦{Number(item.original_price).toLocaleString()}</span>
+                        <span className="text-[10px] text-slate-400 line-through">{formatPrice(item.original_price, item.currency, item.country)}</span>
                       )}
                     </div>
                   </div>
@@ -178,7 +182,7 @@ export default function VendorStorefrontPage() {
 
                 <div className="grid grid-cols-2 gap-2 pt-2" onClick={(e) => e.stopPropagation()}>
                   <a
-                    href={`https://wa.me/${toWhatsAppNumber(waNumber)}?text=${encodeURIComponent(`Hello ${storeName}, I saw your product "${item.title}" for ₦${Number(item.price).toLocaleString()} on your goMarket store page. Is it still available?`)}`}
+                    href={`https://wa.me/${waNumber}?text=${encodeURIComponent(`Hello ${storeName}, I saw your product "${item.title}" for ${formatPrice(item.price, item.currency, item.country)} on your goMarket store page. Is it still available?`)}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="h-9 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-[10px] font-black flex items-center justify-center gap-1 transition-all"
@@ -186,7 +190,7 @@ export default function VendorStorefrontPage() {
                     💬 Chat
                   </a>
                   <a
-                    href={`tel:+${toWhatsAppNumber(contactNumber)}`}
+                    href={`tel:+${waNumber}`}
                     className="h-9 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl text-[10px] font-black flex items-center justify-center gap-1 transition-all"
                   >
                     📞 Call
@@ -200,7 +204,7 @@ export default function VendorStorefrontPage() {
 
       {/* Footer */}
       <footer className="bg-slate-900 text-slate-400 border-t border-slate-800 mt-20 pt-10 pb-8 text-center text-xs">
-        <p>© <CurrentYear /> {storeName} • Powered by goMarket Nigeria direct commerce platform.</p>
+        <p>© <CurrentYear /> {storeName} • Powered by goMarket direct commerce platform.</p>
       </footer>
 
     </div>

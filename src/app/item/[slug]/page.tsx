@@ -7,6 +7,7 @@ import Link from 'next/link';
 import CurrentYear from '@/components/CurrentYear';
 import { toWhatsAppNumber } from '@/lib/phone';
 import { ADMIN_WHATSAPP } from '@/lib/config';
+import { formatPrice, placeLabel } from '@/lib/countries';
 
 interface Product {
   id: string;
@@ -18,6 +19,7 @@ interface Product {
   currency: string;
   category: string;
   location: string;
+  country?: string;
   image_url_1: string;
   image_url_2: string;
   image_url_3: string;
@@ -191,9 +193,9 @@ export default function ProductLandingPage() {
   ].filter(Boolean);
 
   const productLink = typeof window !== 'undefined' ? window.location.href : '';
-  const cleanPhone = toWhatsAppNumber(vendorPhone) || ADMIN_WHATSAPP;
+  const cleanPhone = toWhatsAppNumber(vendorPhone, product.country) || ADMIN_WHATSAPP;
   const whatsappCheckoutMessage = encodeURIComponent(
-    `Hello! I am interested in buying this item from your goMarket store:\n\n✨ *${product.title}*\n💰 Price: ${product.currency}${Number(product.price).toLocaleString()}\n📍 Location: ${product.location}\n\n🔗 Product Link: ${productLink}\n\nIs this item still available?`
+    `Hello! I am interested in buying this item from your goMarket store:\n\n✨ *${product.title}*\n💰 Price: ${formatPrice(product.price, product.currency, product.country)}\n📍 Location: ${placeLabel(product.location, product.country)}\n\n🔗 Product Link: ${productLink}\n\nIs this item still available?`
   );
 
   return (
@@ -282,11 +284,11 @@ export default function ProductLandingPage() {
                 <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">Verified Price</p>
                 <div className="flex items-baseline gap-3">
                   <span className="text-3xl font-black text-[#0066FF]">
-                    {product.currency}{Number(product.price).toLocaleString()}
+                    {formatPrice(product.price, product.currency, product.country)}
                   </span>
                   {product.original_price && (
                     <span className="text-sm font-extrabold text-slate-400 line-through">
-                      {product.currency}{Number(product.original_price).toLocaleString()}
+                      {formatPrice(product.original_price, product.currency, product.country)}
                     </span>
                   )}
                 </div>
@@ -393,7 +395,7 @@ export default function ProductLandingPage() {
                         </span>
                         <h3 className="text-xs font-black text-slate-900 group-hover:text-[#0066FF] transition-colors line-clamp-1">{item.title}</h3>
                       </div>
-                      <span className="text-xs font-black text-[#0066FF]">{item.currency}{Number(item.price).toLocaleString()}</span>
+                      <span className="text-xs font-black text-[#0066FF]">{formatPrice(item.price, item.currency, item.country)}</span>
                     </div>
                   </Link>
                 ))}
@@ -522,7 +524,7 @@ export default function ProductLandingPage() {
       {/* Footer */}
       <footer className="bg-slate-900 text-slate-400 mt-20 border-t border-slate-800">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10 flex flex-col sm:flex-row items-center justify-between text-xs gap-4">
-          <p>© <CurrentYear /> goMarket Nigeria. All rights reserved.</p>
+          <p>© <CurrentYear /> goMarket. All rights reserved.</p>
           <div className="flex items-center gap-4 font-bold">
             <button onClick={() => setActiveModal('privacy')} className="hover:text-[#0066FF] transition-colors cursor-pointer">Privacy Policy</button>
             <span>•</span>
@@ -589,7 +591,7 @@ export default function ProductLandingPage() {
                     Welcome to <strong className="text-[#0066FF]">goMarket</strong>. By accessing our public catalogs, product landing pages, or store links, you agree to adhere to these operating terms:
                   </p>
                   <p>
-                    <strong>1. Platform Infrastructure:</strong> goMarket provides digital storefront architecture, automated promo tools, and WhatsApp order routing for independent vendors across Nigeria. goMarket does not directly own or physically inspect inventory listed by independent merchants.
+                    <strong>1. Platform Infrastructure:</strong> goMarket provides digital storefront architecture, automated promo tools, and WhatsApp order routing for independent vendors across Africa. goMarket does not directly own or physically inspect inventory listed by independent merchants.
                   </p>
                   <p>
                     <strong>2. Order Settlement & Delivery:</strong> Product prices, flash sale availability, payment arrangements, dispatch, and physical delivery terms are negotiated directly between the buyer and the vendor within WhatsApp.

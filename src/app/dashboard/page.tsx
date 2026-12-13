@@ -7,6 +7,8 @@ import CurrentYear from '@/components/CurrentYear';
 import { useRouter } from 'next/navigation';
 import { ADMIN_WHATSAPP } from '@/lib/config';
 import { toWhatsAppNumber } from '@/lib/phone';
+import CountrySelect from '@/components/CountrySelect';
+import { countryOrDefault, currencySymbol, formatPrice, placeLabel, regionsFor } from '@/lib/countries';
 
 interface Product {
   id: string;
@@ -27,15 +29,9 @@ interface Product {
   phone?: string;
   views_count?: number;
   created_at?: string;
+  country?: string;
+  currency?: string;
 }
-
-const NIGERIAN_STATES = [
-  'Abia', 'Adamawa', 'Akwa Ibom', 'Anambra', 'Bauchi', 'Bayelsa', 'Benue', 'Borno',
-  'Cross River', 'Delta', 'Ebonyi', 'Edo', 'Ekiti', 'Enugu', 'FCT - Abuja', 'Gombe',
-  'Imo', 'Jigawa', 'Kaduna', 'Kano', 'Katsina', 'Kebbi', 'Kogi', 'Kwara', 'Lagos',
-  'Nasarawa', 'Niger', 'Ogun', 'Ondo', 'Osun', 'Oyo', 'Plateau', 'Rivers', 'Sokoto',
-  'Taraba', 'Yobe', 'Zamfara'
-];
 
 export default function VendorDashboard() {
   const supabase = createClient();
@@ -46,10 +42,12 @@ export default function VendorDashboard() {
   const [vendorName, setVendorName] = useState('');
   const [vendorWhatsapp, setVendorWhatsapp] = useState('');
   const [vendorState, setVendorState] = useState('Lagos');
+  const [vendorCountry, setVendorCountry] = useState('NG');
   const [editingStore, setEditingStore] = useState(false);
   const [storeNameInput, setStoreNameInput] = useState('');
   const [storeWhatsappInput, setStoreWhatsappInput] = useState('');
   const [storeStateInput, setStoreStateInput] = useState('Lagos');
+  const [storeCountryInput, setStoreCountryInput] = useState('NG');
   const [savingStore, setSavingStore] = useState(false);
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
@@ -58,6 +56,7 @@ export default function VendorDashboard() {
   const [title, setTitle] = useState('');
   const [price, setPrice] = useState('');
   const [category, setCategory] = useState('Phones & Gadgets');
+  const [country, setCountry] = useState('NG');
   const [location, setLocation] = useState('Lagos');
   const [description, setDescription] = useState('');
   const [phone, setPhone] = useState('');
@@ -72,6 +71,7 @@ export default function VendorDashboard() {
   const [editTitle, setEditTitle] = useState('');
   const [editPrice, setEditPrice] = useState('');
   const [editCategory, setEditCategory] = useState('');
+  const [editCountry, setEditCountry] = useState('NG');
   const [editLocation, setEditLocation] = useState('');
   const [editDescription, setEditDescription] = useState('');
   const [editPhone, setEditPhone] = useState('');
@@ -82,6 +82,16 @@ export default function VendorDashboard() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const changeCountry = (code: string) => {
+    setCountry(code);
+    setLocation(regionsFor(code)[0] ?? '');
+  };
+
+  const changeEditCountry = (code: string) => {
+    setEditCountry(code);
+    setEditLocation(regionsFor(code)[0] ?? '');
+  };
+
   async function loadVendor() {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) {
@@ -91,7 +101,7 @@ export default function VendorDashboard() {
 
     const { data: profile } = await supabase
       .from('profiles')
-      .select('store_name, full_name, whatsapp_phone, phone, state_region, status')
+      .select('store_name, full_name, whatsapp_phone, phone, state_region, country, status')
       .eq('id', user.id)
       .maybeSingle();
 
@@ -103,13 +113,17 @@ export default function VendorDashboard() {
 
     const meta = user.user_metadata || {};
     const name = profile?.store_name || meta.store_name || profile?.full_name || 'My Store';
-    const wa = toWhatsAppNumber(profile?.whatsapp_phone || profile?.phone || meta.whatsapp_phone || '');
-    const st = profile?.state_region || meta.state_region || 'Lagos';
+    const ctry = countryOrDefault(profile?.country || meta.country).code;
+    const wa = toWhatsAppNumber(profile?.whatsapp_phone || profile?.phone || meta.whatsapp_phone || '', ctry);
+    const savedState = profile?.state_region || meta.state_region;
+    const st = savedState && regionsFor(ctry).includes(savedState) ? savedState : regionsFor(ctry)[0] ?? '';
 
     setUserId(user.id);
     setVendorName(name);
     setVendorWhatsapp(wa);
+    setVendorCountry(ctry);
     setVendorState(st);
+    setCountry(ctry);
     setLocation(st);
     setPhone(wa);
     fetchVendorInventory(user.id);
@@ -183,11 +197,13 @@ export default function VendorDashboard() {
           price: Number(price),
           category,
           location,
+          country,
+          currency: countryOrDefault(country).currency,
           description,
           vendor_id: userId,
           vendor_name: vendorName,
           whatsapp: vendorWhatsapp,
-          phone: toWhatsAppNumber(phone) || vendorWhatsapp,
+          phone: toWhatsAppNumber(phone, country) || vendorWhatsapp,
           image_url_1: uploadedUrls[0] || imagePreviews[0],
           image_url_2: uploadedUrls[1] || null,
           image_url_3: uploadedUrls[2] || null,
@@ -220,7 +236,8 @@ export default function VendorDashboard() {
     setEditTitle(p.title);
     setEditPrice(String(p.price));
     setEditCategory(p.category || 'Phones & Gadgets');
-    setEditLocation(p.location || 'Lagos');
+    setEditCountry(countryOrDefault(p.country).code);
+    setEditLocation(p.location || '');
     setEditDescription(p.description || '');
     setEditPhone(p.phone || vendorWhatsapp);
   };
@@ -239,8 +256,10 @@ export default function VendorDashboard() {
           price: Number(editPrice),
           category: editCategory,
           location: editLocation,
+          country: editCountry,
+          currency: countryOrDefault(editCountry).currency,
           description: editDescription,
-          phone: toWhatsAppNumber(editPhone) || vendorWhatsapp
+          phone: toWhatsAppNumber(editPhone, editCountry) || vendorWhatsapp
         })
         .eq('id', editingProduct.id)
         .eq('vendor_id', userId);
@@ -290,7 +309,7 @@ export default function VendorDashboard() {
   };
 
   const requestBoost = (boostType: 'Sponsored' | 'Flash Deal', productTitle: string) => {
-    const message = `Hello Admin, I am requesting a "${boostType}" boost for my product: "${productTitle}" on goMarket NG. Please review my store (${vendorName}).`;
+    const message = `Hello Admin, I am requesting a "${boostType}" boost for my product: "${productTitle}" on goMarket. Please review my store (${vendorName}).`;
     window.open(`https://wa.me/${ADMIN_WHATSAPP}?text=${encodeURIComponent(message)}`, '_blank');
   };
 
@@ -298,6 +317,7 @@ export default function VendorDashboard() {
     setStoreNameInput(vendorName);
     setStoreWhatsappInput(vendorWhatsapp);
     setStoreStateInput(vendorState);
+    setStoreCountryInput(vendorCountry);
     setEditingStore(true);
   };
 
@@ -306,7 +326,7 @@ export default function VendorDashboard() {
     e.preventDefault();
     if (!userId) return;
     const name = storeNameInput.trim();
-    const wa = toWhatsAppNumber(storeWhatsappInput);
+    const wa = toWhatsAppNumber(storeWhatsappInput, storeCountryInput);
     if (!name || !wa) {
       alert('Please enter your store name and WhatsApp number.');
       return;
@@ -314,7 +334,7 @@ export default function VendorDashboard() {
     setSavingStore(true);
     const { error } = await supabase
       .from('profiles')
-      .update({ store_name: name, whatsapp_phone: wa, state_region: storeStateInput })
+      .update({ store_name: name, whatsapp_phone: wa, state_region: storeStateInput, country: storeCountryInput })
       .eq('id', userId);
     if (error) {
       alert('Could not save store details: ' + error.message);
@@ -328,6 +348,9 @@ export default function VendorDashboard() {
     setVendorName(name);
     setVendorWhatsapp(wa);
     setVendorState(storeStateInput);
+    setVendorCountry(storeCountryInput);
+    setCountry(storeCountryInput);
+    setLocation(storeStateInput);
     setEditingStore(false);
     setSavingStore(false);
     fetchVendorInventory();
@@ -350,7 +373,7 @@ export default function VendorDashboard() {
           <Link href="/" className="flex items-center gap-2">
             <span className="text-3xl">🛒</span>
             <div>
-              <h1 className="text-base font-black tracking-tight">goMarket <span className="text-[10px] bg-blue-500 text-white px-1.5 py-0.5 rounded font-bold">NG</span></h1>
+              <h1 className="text-base font-black tracking-tight">goMarket <span className="text-[10px] bg-blue-500 text-white px-1.5 py-0.5 rounded font-bold">AFRICA</span></h1>
               <p className="text-[9px] text-slate-400 font-bold uppercase tracking-wider">Vendor Command Dashboard</p>
             </div>
           </Link>
@@ -395,15 +418,20 @@ export default function VendorDashboard() {
                   value={storeWhatsappInput}
                   onChange={(e) => setStoreWhatsappInput(e.target.value)}
                   className="w-full h-10 bg-slate-50 border p-3 rounded-xl font-bold text-slate-900 text-xs"
-                  placeholder="WhatsApp number e.g. 0801 234 5678"
+                  placeholder={`WhatsApp number e.g. +${countryOrDefault(storeCountryInput).dial} ...`}
                   required
+                />
+                <CountrySelect
+                  value={storeCountryInput}
+                  onChange={(code) => { setStoreCountryInput(code); setStoreStateInput(regionsFor(code)[0] ?? ''); }}
+                  className="w-full h-10 bg-slate-50 border px-3 rounded-xl font-bold text-xs"
                 />
                 <select
                   value={storeStateInput}
                   onChange={(e) => setStoreStateInput(e.target.value)}
                   className="w-full h-10 bg-slate-50 border px-3 rounded-xl font-bold text-xs"
                 >
-                  {NIGERIAN_STATES.map(st => (
+                  {regionsFor(storeCountryInput).map(st => (
                     <option key={st} value={st}>{st}</option>
                   ))}
                 </select>
@@ -420,7 +448,7 @@ export default function VendorDashboard() {
               <>
                 <div className="font-black text-slate-900 text-base">🏪 {vendorName}</div>
                 <div className="text-xs font-bold text-slate-600">💬 {vendorWhatsapp ? `+${vendorWhatsapp}` : 'No WhatsApp number yet'}</div>
-                <div className="text-xs font-bold text-slate-600">📍 {vendorState}</div>
+                <div className="text-xs font-bold text-slate-600">📍 {placeLabel(vendorState, vendorCountry)}</div>
                 <button onClick={openStoreEditor} className="h-8 px-3 bg-slate-100 hover:bg-slate-200 rounded-xl text-[10px] font-black">
                   ✏️ Edit Store Details
                 </button>
@@ -466,7 +494,7 @@ export default function VendorDashboard() {
               </div>
 
               <div>
-                <label className="block text-xs font-black text-slate-700 uppercase mb-1">Price (₦)</label>
+                <label className="block text-xs font-black text-slate-700 uppercase mb-1">Price ({currencySymbol(country)})</label>
                 <input
                   type="number"
                   value={price}
@@ -495,13 +523,22 @@ export default function VendorDashboard() {
               </div>
 
               <div>
-                <label className="block text-xs font-black text-slate-700 uppercase mb-1">State Location</label>
+                <label className="block text-xs font-black text-slate-700 uppercase mb-1">Country</label>
+                <CountrySelect
+                  value={country}
+                  onChange={changeCountry}
+                  className="w-full h-12 bg-slate-50 border p-3 rounded-xl text-xs font-bold"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-black text-slate-700 uppercase mb-1">{countryOrDefault(country).regionLabel}</label>
                 <select
                   value={location}
                   onChange={(e) => setLocation(e.target.value)}
                   className="w-full h-12 bg-slate-50 border p-3 rounded-xl text-xs font-bold"
                 >
-                  {NIGERIAN_STATES.map(st => (
+                  {regionsFor(country).map(st => (
                     <option key={st} value={st}>{st}</option>
                   ))}
                 </select>
@@ -520,7 +557,7 @@ export default function VendorDashboard() {
                   type="text"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
-                  placeholder="0801 234 5678"
+                  placeholder={`e.g. +${countryOrDefault(country).dial} ...`}
                   className="w-full h-12 bg-slate-50 border p-3 rounded-xl text-xs font-bold"
                 />
               </div>
@@ -593,9 +630,9 @@ export default function VendorDashboard() {
                   </div>
 
                   <div className="space-y-1">
-                    <div className="text-[10px] font-bold text-slate-400 uppercase">📍 {product.location} • 👁️ {product.views_count || 0} views</div>
+                    <div className="text-[10px] font-bold text-slate-400 uppercase">📍 {placeLabel(product.location, product.country)} • 👁️ {product.views_count || 0} views</div>
                     <h3 className="font-black text-xs text-slate-900 line-clamp-1">{product.title}</h3>
-                    <div className="text-sm font-black text-[#0066FF]">₦{Number(product.price).toLocaleString()}</div>
+                    <div className="text-sm font-black text-[#0066FF]">{formatPrice(product.price, product.currency, product.country)}</div>
                   </div>
 
                   {/* Actions */}
@@ -679,7 +716,7 @@ export default function VendorDashboard() {
               </div>
 
               <div>
-                <label className="block text-slate-700 mb-1">Price (₦)</label>
+                <label className="block text-slate-700 mb-1">Price ({currencySymbol(editCountry)})</label>
                 <input
                   type="number"
                   value={editPrice}
@@ -708,20 +745,32 @@ export default function VendorDashboard() {
                 </div>
 
                 <div>
-                  <label className="block text-slate-700 mb-1">State Location</label>
+                  <label className="block text-slate-700 mb-1">Country</label>
+                  <CountrySelect
+                    value={editCountry}
+                    onChange={changeEditCountry}
+                    className="w-full h-11 bg-slate-50 border p-3 rounded-xl"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-700 mb-1">{countryOrDefault(editCountry).regionLabel}</label>
                   <select
                     value={editLocation}
                     onChange={(e) => setEditLocation(e.target.value)}
                     className="w-full h-11 bg-slate-50 border p-3 rounded-xl"
                   >
-                    {NIGERIAN_STATES.map(st => (
+                    {editLocation && !regionsFor(editCountry).includes(editLocation) && (
+                      <option value={editLocation}>{editLocation}</option>
+                    )}
+                    {regionsFor(editCountry).map(st => (
                       <option key={st} value={st}>{st}</option>
                     ))}
                   </select>
                 </div>
-              </div>
 
-              <div className="grid grid-cols-1 gap-3">
                 <div>
                   <label className="block text-slate-700 mb-1">Phone Number</label>
                   <input
@@ -762,10 +811,10 @@ export default function VendorDashboard() {
           <div className="space-y-3 lg:col-span-1">
             <div className="flex items-center gap-2 text-white">
               <span className="text-2xl">🛒</span>
-              <span className="font-black text-sm">goMarket NG</span>
+              <span className="font-black text-sm">goMarket</span>
             </div>
             <p className="text-[11px] text-slate-400 leading-relaxed">
-              Nigeria's premier direct merchant marketplace. Connecting buyers directly with verified vendors across all 36 states with zero middleman commissions.
+              Africa's direct merchant marketplace. Connecting buyers directly with verified vendors in all 54 African countries with zero middleman commissions.
             </p>
           </div>
           <div className="space-y-3">
@@ -802,7 +851,7 @@ export default function VendorDashboard() {
           </div>
         </div>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 flex flex-col sm:flex-row items-center justify-between text-center text-[10px] text-slate-500 font-bold gap-4">
-          <div>&copy; <CurrentYear /> goMarket Nigeria. All rights reserved. Direct peer-to-peer commerce.</div>
+          <div>&copy; <CurrentYear /> goMarket. All rights reserved. Direct peer-to-peer commerce.</div>
         </div>
       </footer>
     </div>
