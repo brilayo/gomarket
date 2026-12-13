@@ -4,6 +4,9 @@ import React, { useEffect, useState, Suspense } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
+import CurrentYear from '@/components/CurrentYear';
+import { ADMIN_WHATSAPP } from '@/lib/config';
+import { toWhatsAppNumber } from '@/lib/phone';
 
 interface Product {
   id: string;
@@ -109,9 +112,9 @@ function HomeContent() {
   const handleSendOffer = (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeOfferProduct || !offerPrice) return;
-    const phone = activeOfferProduct.whatsapp || activeOfferProduct.phone || '2348012345678';
+    const phone = activeOfferProduct.whatsapp || activeOfferProduct.phone || ADMIN_WHATSAPP;
     const message = `Hello, I'm ${offerName || 'a buyer'}. I want to make an offer of ₦${Number(offerPrice).toLocaleString()} for your item: ${activeOfferProduct.title} (Listed at ₦${Number(activeOfferProduct.price).toLocaleString()}) on goMarket NG.`;
-    window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`, '_blank');
+    window.open(`https://wa.me/${toWhatsAppNumber(phone)}?text=${encodeURIComponent(message)}`, '_blank');
     setActiveOfferProduct(null);
     setOfferPrice('');
     setOfferName('');
@@ -241,7 +244,7 @@ function HomeContent() {
                       </div>
                       <div className="grid grid-cols-3 gap-1.5 pt-2 border-t border-slate-100">
                         <a
-                          href={`https://wa.me/${product.whatsapp || product.phone || '2348012345678'}?text=${encodeURIComponent(whatsappMsg)}`}
+                          href={`https://wa.me/${toWhatsAppNumber(product.whatsapp || product.phone || ADMIN_WHATSAPP)}?text=${encodeURIComponent(whatsappMsg)}`}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="h-9 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-[9px] font-black flex items-center justify-center shadow-xs"
@@ -249,7 +252,7 @@ function HomeContent() {
                           WhatsApp
                         </a>
                         <a
-                          href={`tel:${product.phone || product.whatsapp || '2348012345678'}`}
+                          href={`tel:+${toWhatsAppNumber(product.phone || product.whatsapp || ADMIN_WHATSAPP)}`}
                           className="h-9 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-[9px] font-black flex items-center justify-center shadow-xs"
                         >
                           Call 📞
@@ -293,7 +296,7 @@ function HomeContent() {
                       </div>
                       <div className="grid grid-cols-3 gap-1.5 pt-2 border-t border-slate-100">
                         <a
-                          href={`https://wa.me/${product.whatsapp || product.phone || '2348012345678'}?text=${encodeURIComponent(whatsappMsg)}`}
+                          href={`https://wa.me/${toWhatsAppNumber(product.whatsapp || product.phone || ADMIN_WHATSAPP)}?text=${encodeURIComponent(whatsappMsg)}`}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="h-9 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-[9px] font-black flex items-center justify-center shadow-xs"
@@ -301,7 +304,7 @@ function HomeContent() {
                           WhatsApp
                         </a>
                         <a
-                          href={`tel:${product.phone || product.whatsapp || '2348012345678'}`}
+                          href={`tel:+${toWhatsAppNumber(product.phone || product.whatsapp || ADMIN_WHATSAPP)}`}
                           className="h-9 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-[9px] font-black flex items-center justify-center shadow-xs"
                         >
                           Call 📞
@@ -353,7 +356,7 @@ function HomeContent() {
 
                     <div className="grid grid-cols-3 gap-1.5 pt-2 border-t border-slate-100">
                       <a
-                        href={`https://wa.me/${product.whatsapp || product.phone || '2348012345678'}?text=${encodeURIComponent(whatsappMsg)}`}
+                        href={`https://wa.me/${toWhatsAppNumber(product.whatsapp || product.phone || ADMIN_WHATSAPP)}?text=${encodeURIComponent(whatsappMsg)}`}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="h-9 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-[9px] font-black flex items-center justify-center shadow-xs"
@@ -361,7 +364,7 @@ function HomeContent() {
                         WhatsApp
                       </a>
                       <a
-                        href={`tel:${product.phone || product.whatsapp || '2348012345678'}`}
+                        href={`tel:+${toWhatsAppNumber(product.phone || product.whatsapp || ADMIN_WHATSAPP)}`}
                         className="h-9 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-[9px] font-black flex items-center justify-center shadow-xs"
                       >
                         Call 📞
@@ -439,14 +442,13 @@ function HomeContent() {
             <ul className="space-y-2 text-[11px]">
               <li><Link href="/" className="hover:text-white transition">Top Deals & Flash Sales</Link></li>
               <li><Link href="/dashboard" className="hover:text-white transition">Post Free Listing</Link></li>
-              <li><Link href="/admin/dashboard" className="hover:text-white transition text-amber-400 font-bold">Admin Command Center 🛡️</Link></li>
             </ul>
           </div>
 
         </div>
 
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 flex flex-col sm:flex-row items-center justify-between text-center text-[10px] text-slate-500 font-bold gap-4">
-          <div>&copy; {new Date().getFullYear()} goMarket Nigeria. All rights reserved. Direct peer-to-peer commerce.</div>
+          <div>&copy; <CurrentYear /> goMarket Nigeria. All rights reserved. Direct peer-to-peer commerce.</div>
         </div>
       </footer>
 

@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { toWhatsAppNumber } from '@/lib/phone';
 
 const NIGERIAN_STATES = [
   { name: 'Abia', emoji: '🌴' },
@@ -93,7 +94,7 @@ export default function RegisterPage() {
         emailRedirectTo: window.location.origin + '/dashboard',
         data: {
           store_name: storeName,
-          whatsapp_phone: whatsappPhone,
+          whatsapp_phone: toWhatsAppNumber(whatsappPhone),
           category,
           state_region: stateRegion,
         },
