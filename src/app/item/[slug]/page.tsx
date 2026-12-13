@@ -4,6 +4,9 @@ import React, { useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
+import CurrentYear from '@/components/CurrentYear';
+import { toWhatsAppNumber } from '@/lib/phone';
+import { ADMIN_WHATSAPP } from '@/lib/config';
 
 interface Product {
   id: string;
@@ -25,6 +28,8 @@ interface Product {
   is_sold_out?: boolean;
   is_flash_sale?: boolean;
   views_count?: number;
+  whatsapp?: string;
+  phone?: string;
 }
 
 interface Review {
@@ -43,7 +48,7 @@ export default function ProductLandingPage() {
   const [loading, setLoading] = useState(true);
   const [product, setProduct] = useState<Product | null>(null);
   const [storeProducts, setStoreProducts] = useState<Product[]>([]);
-  const [vendorPhone, setVendorPhone] = useState('2348000000000');
+  const [vendorPhone, setVendorPhone] = useState('');
   
   // Rating & Review State
   const [reviews, setReviews] = useState<Review[]>([]);
@@ -103,15 +108,13 @@ export default function ProductLandingPage() {
 
         // Fetch phone number
         const { data: profileData } = await supabase
-          .from('profiles')
-          .select('whatsapp_phone, phone')
+          .from('public_vendor_profiles')
+          .select('whatsapp_phone')
           .eq('id', foundProduct.vendor_id)
-          .single();
+          .maybeSingle();
 
-        if (profileData) {
-          if (profileData.whatsapp_phone) setVendorPhone(profileData.whatsapp_phone);
-          else if (profileData.phone) setVendorPhone(profileData.phone);
-        }
+        if (profileData?.whatsapp_phone) setVendorPhone(profileData.whatsapp_phone);
+        else if (foundProduct.whatsapp || foundProduct.phone) setVendorPhone(foundProduct.whatsapp || foundProduct.phone);
       }
 
       setLoading(false);
@@ -133,12 +136,16 @@ export default function ProductLandingPage() {
       reviewer_name: reviewerName.trim() || 'Verified Buyer',
     };
 
-    const { error } = await supabase.from('reviews').insert([newRev]);
+    const { data: savedRev, error } = await supabase
+      .from('reviews')
+      .insert([newRev])
+      .select('id, rating, comment, reviewer_name, created_at')
+      .single<Review>();
 
-    if (!error) {
+    if (!error && savedRev) {
       setReviewSuccess(true);
-      setReviews((prev) => [newRev as Review, ...prev]);
-      const updatedList = [newRev, ...reviews];
+      setReviews((prev) => [savedRev, ...prev]);
+      const updatedList = [savedRev, ...reviews];
       const newAvg = updatedList.reduce((acc, r) => acc + r.rating, 0) / updatedList.length;
       setAvgRating(Number(newAvg.toFixed(1)));
       setTimeout(() => {
@@ -184,7 +191,7 @@ export default function ProductLandingPage() {
   ].filter(Boolean);
 
   const productLink = typeof window !== 'undefined' ? window.location.href : '';
-  const cleanPhone = vendorPhone.replace(/[^0-9+]/g, '');
+  const cleanPhone = toWhatsAppNumber(vendorPhone) || ADMIN_WHATSAPP;
   const whatsappCheckoutMessage = encodeURIComponent(
     `Hello! I am interested in buying this item from your goMarket store:\n\n✨ *${product.title}*\n💰 Price: ${product.currency}${Number(product.price).toLocaleString()}\n📍 Location: ${product.location}\n\n🔗 Product Link: ${productLink}\n\nIs this item still available?`
   );
@@ -299,7 +306,7 @@ export default function ProductLandingPage() {
                   </button>
                 </div>
                 <div className="flex items-center justify-between pt-2 border-t border-blue-100">
-                  <span className="text-xs font-bold text-slate-700">📞 {vendorPhone}</span>
+                  <span className="text-xs font-bold text-slate-700">📞 {vendorPhone || 'Contact via WhatsApp'}</span>
                   <a
                     href={`https://wa.me/${cleanPhone}`}
                     target="_blank"
@@ -515,7 +522,7 @@ export default function ProductLandingPage() {
       {/* Footer */}
       <footer className="bg-slate-900 text-slate-400 mt-20 border-t border-slate-800">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10 flex flex-col sm:flex-row items-center justify-between text-xs gap-4">
-          <p>© {new Date().getFullYear()} goMarket Nigeria. All rights reserved.</p>
+          <p>© <CurrentYear /> goMarket Nigeria. All rights reserved.</p>
           <div className="flex items-center gap-4 font-bold">
             <button onClick={() => setActiveModal('privacy')} className="hover:text-[#0066FF] transition-colors cursor-pointer">Privacy Policy</button>
             <span>•</span>

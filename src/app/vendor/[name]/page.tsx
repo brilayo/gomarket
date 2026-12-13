@@ -3,6 +3,9 @@
 import React, { useEffect, useState, use } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import Link from 'next/link';
+import CurrentYear from '@/components/CurrentYear';
+import { ADMIN_WHATSAPP } from '@/lib/config';
+import { toWhatsAppNumber } from '@/lib/phone';
 
 interface Product {
   id: string;
@@ -81,9 +84,9 @@ export default function VendorStorePage({ params }: { params: Promise<{ name: st
   const handleSendOffer = (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeOfferProduct || !offerPrice) return;
-    const phone = activeOfferProduct.whatsapp || activeOfferProduct.phone || '2348012345678';
+    const phone = activeOfferProduct.whatsapp || activeOfferProduct.phone || ADMIN_WHATSAPP;
     const message = `Hello, I'm ${offerName || 'a buyer'}. I want to make an offer of ₦${Number(offerPrice).toLocaleString()} for your item: "${activeOfferProduct.title}" (Listed at ₦${Number(activeOfferProduct.price).toLocaleString()}) on goMarket NG.`;
-    window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`, '_blank');
+    window.open(`https://wa.me/${toWhatsAppNumber(phone)}?text=${encodeURIComponent(message)}`, '_blank');
     setActiveOfferProduct(null);
     setOfferPrice('');
     setOfferName('');
@@ -93,9 +96,9 @@ export default function VendorStorePage({ params }: { params: Promise<{ name: st
   const handleSendBulkInquiry = (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeBulkProduct) return;
-    const phone = activeBulkProduct.whatsapp || activeBulkProduct.phone || '2348012345678';
+    const phone = activeBulkProduct.whatsapp || activeBulkProduct.phone || ADMIN_WHATSAPP;
     const message = `Hello ${rawVendorName}, I am interested in purchasing ${bulkQuantity} units / bulk order for: "${activeBulkProduct.title}" listed on goMarket NG. ${bulkNotes ? `Notes: \${bulkNotes}` : ''}`;
-    window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`, '_blank');
+    window.open(`https://wa.me/${toWhatsAppNumber(phone)}?text=${encodeURIComponent(message)}`, '_blank');
     setActiveBulkProduct(null);
     setBulkQuantity('5');
     setBulkNotes('');
@@ -103,20 +106,20 @@ export default function VendorStorePage({ params }: { params: Promise<{ name: st
 
   // Handle Restock Request
   const handleRequestRestock = (product: Product) => {
-    const phone = product.whatsapp || product.phone || '2348012345678';
+    const phone = product.whatsapp || product.phone || ADMIN_WHATSAPP;
     const message = `Hello ${rawVendorName}, I noticed that "${product.title}" is currently marked as Sold Out on goMarket NG. Please notify me when you restock!`;
-    window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`, '_blank');
+    window.open(`https://wa.me/${toWhatsAppNumber(phone)}?text=${encodeURIComponent(message)}`, '_blank');
   };
 
   // Download Contact vCard
   const downloadVCard = () => {
     const firstProduct = products[0];
-    const phoneNum = firstProduct?.phone || firstProduct?.whatsapp || '+2348012345678';
+    const phoneNum = firstProduct?.phone || firstProduct?.whatsapp || ADMIN_WHATSAPP;
     const vcardData = `BEGIN:VCARD
 VERSION:3.0
 FN:${rawVendorName} (goMarket Vendor)
 ORG:goMarket NG Verified Merchant
-TEL;TYPE=CELL:${phoneNum}
+TEL;TYPE=CELL:+${toWhatsAppNumber(phoneNum)}
 NOTE:Verified seller on goMarket NG Marketplace
 END:VCARD`;
 
@@ -265,7 +268,7 @@ END:VCARD`;
             {filteredProducts.map(product => {
               const whatsappMsg = `Hello! I'm interested in your listing "${product.title}" priced at ₦${Number(product.price).toLocaleString()} in ${product.location} on goMarket NG. Is it still available?`;
               const isAvailable = product.is_available !== false;
-              const phoneNum = product.whatsapp || product.phone || '2348012345678';
+              const phoneNum = product.whatsapp || product.phone || ADMIN_WHATSAPP;
               const productImages = [product.image_url_1, product.image_url_2, product.image_url_3, product.image_url_4, product.image_url_5].filter(Boolean);
 
               return (
@@ -311,7 +314,7 @@ END:VCARD`;
                   <div className="space-y-1.5 pt-2 border-t border-slate-100">
                     <div className="grid grid-cols-3 gap-1.5">
                       <a
-                        href={`https://wa.me/${phoneNum}?text=${encodeURIComponent(whatsappMsg)}`}
+                        href={`https://wa.me/${toWhatsAppNumber(phoneNum)}?text=${encodeURIComponent(whatsappMsg)}`}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="h-9 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-[9px] font-black flex items-center justify-center shadow-xs transition"
@@ -319,7 +322,7 @@ END:VCARD`;
                         WhatsApp
                       </a>
                       <a
-                        href={`tel:${phoneNum}`}
+                        href={`tel:+${toWhatsAppNumber(phoneNum)}`}
                         className="h-9 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-[9px] font-black flex items-center justify-center shadow-xs transition"
                       >
                         Call 📞
@@ -406,7 +409,7 @@ END:VCARD`;
           </div>
         </div>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 flex flex-col sm:flex-row items-center justify-between text-center text-[10px] text-slate-500 font-bold gap-4">
-          <div>&copy; {new Date().getFullYear()} goMarket Nigeria. All rights reserved. Direct peer-to-peer commerce.</div>
+          <div>&copy; <CurrentYear /> goMarket Nigeria. All rights reserved. Direct peer-to-peer commerce.</div>
         </div>
       </footer>
 

@@ -1,9 +1,11 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useSyncExternalStore } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+
+const SUSPENDED_MSG = 'This account has been suspended. Contact goMarket support if you think this is a mistake.';
 
 export default function LoginPage() {
   const supabase = createClient();
@@ -15,23 +17,47 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
+  // Shown when the site sent a suspended user back here
+  const wasSuspended = useSyncExternalStore(
+    () => () => {},
+    () => new URLSearchParams(window.location.search).has('suspended'),
+    () => false
+  );
+  const displayError = errorMsg || (wasSuspended ? SUSPENDED_MSG : '');
+
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
     setErrorMsg('');
 
-    const { error } = await supabase.auth.signInWithPassword({
+    const { data, error } = await supabase.auth.signInWithPassword({
       email,
       password,
     });
 
-    if (error) {
+    if (error || !data.user) {
       setErrorMsg('Invalid email or password.');
       setLoading(false);
-    } else {
-      router.push('/dashboard');
-      router.refresh();
+      return;
     }
+
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('role, status')
+      .eq('id', data.user.id)
+      .maybeSingle();
+
+    if (profile && (profile.status === 'suspended' || profile.status === 'deleted')) {
+      await supabase.auth.signOut();
+      setErrorMsg(SUSPENDED_MSG);
+      setLoading(false);
+      return;
+    }
+
+    const next = new URLSearchParams(window.location.search).get('next');
+    const safeNext = next && next.startsWith('/') && !next.startsWith('//') ? next : null;
+    router.push(safeNext || (profile?.role === 'admin' ? '/admin/dashboard' : '/dashboard'));
+    router.refresh();
   }
 
   return (
@@ -49,9 +75,9 @@ export default function LoginPage() {
       <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md px-4">
         <div className="bg-white py-8 px-6 shadow-xs border border-slate-200 rounded-2xl sm:px-10">
           <form className="space-y-4" onSubmit={handleLogin}>
-            {errorMsg && (
+            {displayError && (
               <div className="bg-rose-50 border border-rose-200 text-rose-600 text-xs font-bold p-3 rounded-xl text-center">
-                {errorMsg}
+                {displayError}
               </div>
             )}
 

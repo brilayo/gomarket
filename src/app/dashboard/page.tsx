@@ -3,6 +3,10 @@
 import React, { useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import Link from 'next/link';
+import CurrentYear from '@/components/CurrentYear';
+import { useRouter } from 'next/navigation';
+import { ADMIN_WHATSAPP } from '@/lib/config';
+import { toWhatsAppNumber } from '@/lib/phone';
 
 interface Product {
   id: string;
@@ -17,6 +21,7 @@ interface Product {
   image_url_5?: string;
   description?: string;
   is_available?: boolean;
+  vendor_id?: string;
   vendor_name?: string;
   whatsapp?: string;
   phone?: string;
@@ -34,7 +39,18 @@ const NIGERIAN_STATES = [
 
 export default function VendorDashboard() {
   const supabase = createClient();
-  const [vendorName, setVendorName] = useState('Apex Gadgets NG');
+  const router = useRouter();
+
+  // Logged-in vendor (taken from their account, not typed in)
+  const [userId, setUserId] = useState<string | null>(null);
+  const [vendorName, setVendorName] = useState('');
+  const [vendorWhatsapp, setVendorWhatsapp] = useState('');
+  const [vendorState, setVendorState] = useState('Lagos');
+  const [editingStore, setEditingStore] = useState(false);
+  const [storeNameInput, setStoreNameInput] = useState('');
+  const [storeWhatsappInput, setStoreWhatsappInput] = useState('');
+  const [storeStateInput, setStoreStateInput] = useState('Lagos');
+  const [savingStore, setSavingStore] = useState(false);
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -44,8 +60,7 @@ export default function VendorDashboard() {
   const [category, setCategory] = useState('Phones & Gadgets');
   const [location, setLocation] = useState('Lagos');
   const [description, setDescription] = useState('');
-  const [whatsapp, setWhatsapp] = useState('2348012345678');
-  const [phone, setPhone] = useState('2348012345678');
+  const [phone, setPhone] = useState('');
 
   // 5 Image Upload Slots
   const [imageFiles, setImageFiles] = useState<(File | null)[]>([null, null, null, null, null]);
@@ -59,19 +74,54 @@ export default function VendorDashboard() {
   const [editCategory, setEditCategory] = useState('');
   const [editLocation, setEditLocation] = useState('');
   const [editDescription, setEditDescription] = useState('');
-  const [editWhatsapp, setEditWhatsapp] = useState('');
   const [editPhone, setEditPhone] = useState('');
   const [savingEdit, setSavingEdit] = useState(false);
 
   useEffect(() => {
-    fetchVendorInventory();
+    loadVendor();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function fetchVendorInventory() {
+  async function loadVendor() {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) {
+      router.replace('/login?next=/dashboard');
+      return;
+    }
+
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('store_name, full_name, whatsapp_phone, phone, state_region, status')
+      .eq('id', user.id)
+      .maybeSingle();
+
+    if (profile && (profile.status === 'suspended' || profile.status === 'deleted')) {
+      await supabase.auth.signOut();
+      router.replace('/login?suspended=1');
+      return;
+    }
+
+    const meta = user.user_metadata || {};
+    const name = profile?.store_name || meta.store_name || profile?.full_name || 'My Store';
+    const wa = toWhatsAppNumber(profile?.whatsapp_phone || profile?.phone || meta.whatsapp_phone || '');
+    const st = profile?.state_region || meta.state_region || 'Lagos';
+
+    setUserId(user.id);
+    setVendorName(name);
+    setVendorWhatsapp(wa);
+    setVendorState(st);
+    setLocation(st);
+    setPhone(wa);
+    fetchVendorInventory(user.id);
+  }
+
+  async function fetchVendorInventory(ownerId: string | null = userId) {
+    if (!ownerId) return;
     setLoading(true);
     const { data, error } = await supabase
       .from('products')
       .select('*')
+      .eq('vendor_id', ownerId)
       .order('created_at', { ascending: false });
 
     if (!error && data) {
@@ -108,6 +158,11 @@ export default function VendorDashboard() {
 
   const handleCreateProduct = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!userId) return;
+    if (!vendorWhatsapp) {
+      alert('Please add your WhatsApp number in "Store Details" first, so buyers can reach you.');
+      return;
+    }
     if (!title || !price || !imageFiles[0]) {
       alert('Please provide a title, price, and at least the primary image.');
       return;
@@ -129,9 +184,10 @@ export default function VendorDashboard() {
           category,
           location,
           description,
+          vendor_id: userId,
           vendor_name: vendorName,
-          whatsapp,
-          phone,
+          whatsapp: vendorWhatsapp,
+          phone: toWhatsAppNumber(phone) || vendorWhatsapp,
           image_url_1: uploadedUrls[0] || imagePreviews[0],
           image_url_2: uploadedUrls[1] || null,
           image_url_3: uploadedUrls[2] || null,
@@ -166,8 +222,7 @@ export default function VendorDashboard() {
     setEditCategory(p.category || 'Phones & Gadgets');
     setEditLocation(p.location || 'Lagos');
     setEditDescription(p.description || '');
-    setEditWhatsapp(p.whatsapp || '2348012345678');
-    setEditPhone(p.phone || '2348012345678');
+    setEditPhone(p.phone || vendorWhatsapp);
   };
 
   // Save Edits
@@ -185,10 +240,10 @@ export default function VendorDashboard() {
           category: editCategory,
           location: editLocation,
           description: editDescription,
-          whatsapp: editWhatsapp,
-          phone: editPhone
+          phone: toWhatsAppNumber(editPhone) || vendorWhatsapp
         })
-        .eq('id', editingProduct.id);
+        .eq('id', editingProduct.id)
+        .eq('vendor_id', userId);
 
       if (error) throw error;
 
@@ -206,7 +261,8 @@ export default function VendorDashboard() {
     const { error } = await supabase
       .from('products')
       .update({ is_available: !currentStatus })
-      .eq('id', id);
+      .eq('id', id)
+      .eq('vendor_id', userId);
 
     if (!error) {
       setProducts(products.map(p => p.id === id ? { ...p, is_available: !currentStatus } : p));
@@ -215,7 +271,7 @@ export default function VendorDashboard() {
 
   const deleteProduct = async (id: string) => {
     if (!confirm('Are you sure you want to delete this listing?')) return;
-    const { error } = await supabase.from('products').delete().eq('id', id);
+    const { error } = await supabase.from('products').delete().eq('id', id).eq('vendor_id', userId);
     if (!error) {
       setProducts(products.filter(p => p.id !== id));
     }
@@ -234,10 +290,57 @@ export default function VendorDashboard() {
   };
 
   const requestBoost = (boostType: 'Sponsored' | 'Flash Deal', productTitle: string) => {
-    const adminWhatsApp = '2348012345678';
     const message = `Hello Admin, I am requesting a "${boostType}" boost for my product: "${productTitle}" on goMarket NG. Please review my store (${vendorName}).`;
-    window.open(`https://wa.me/${adminWhatsApp}?text=${encodeURIComponent(message)}`, '_blank');
+    window.open(`https://wa.me/${ADMIN_WHATSAPP}?text=${encodeURIComponent(message)}`, '_blank');
   };
+
+  const openStoreEditor = () => {
+    setStoreNameInput(vendorName);
+    setStoreWhatsappInput(vendorWhatsapp);
+    setStoreStateInput(vendorState);
+    setEditingStore(true);
+  };
+
+  // Saves store details to the vendor's account and refreshes their listings
+  const handleSaveStore = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!userId) return;
+    const name = storeNameInput.trim();
+    const wa = toWhatsAppNumber(storeWhatsappInput);
+    if (!name || !wa) {
+      alert('Please enter your store name and WhatsApp number.');
+      return;
+    }
+    setSavingStore(true);
+    const { error } = await supabase
+      .from('profiles')
+      .update({ store_name: name, whatsapp_phone: wa, state_region: storeStateInput })
+      .eq('id', userId);
+    if (error) {
+      alert('Could not save store details: ' + error.message);
+      setSavingStore(false);
+      return;
+    }
+    await supabase
+      .from('products')
+      .update({ vendor_name: name, whatsapp: wa })
+      .eq('vendor_id', userId);
+    setVendorName(name);
+    setVendorWhatsapp(wa);
+    setVendorState(storeStateInput);
+    setEditingStore(false);
+    setSavingStore(false);
+    fetchVendorInventory();
+  };
+
+  const handleLogout = async () => {
+    await supabase.auth.signOut();
+    router.replace('/login');
+  };
+
+  if (!userId) {
+    return <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center text-xs font-bold text-slate-500">Loading your store...</div>;
+  }
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] font-sans text-slate-950 pb-24">
@@ -261,6 +364,12 @@ export default function VendorDashboard() {
             <Link href="/" className="h-10 px-4 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-black flex items-center border border-slate-700">
               ← Marketplace
             </Link>
+            <button
+              onClick={handleLogout}
+              className="h-10 px-4 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-black shadow transition"
+            >
+              Log out
+            </button>
           </div>
         </div>
       </header>
@@ -271,14 +380,53 @@ export default function VendorDashboard() {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-xs space-y-3">
             <div className="text-[10px] font-black uppercase tracking-wider text-slate-400">Active Store Identity</div>
-            <input
-              type="text"
-              value={vendorName}
-              onChange={(e) => setVendorName(e.target.value)}
-              className="w-full h-11 bg-slate-50 border p-3 rounded-xl font-black text-slate-900 text-sm"
-              placeholder="Your Store / Brand Name"
-            />
-            <p className="text-[10px] text-slate-500 font-bold">All your listings will be branded under this store name.</p>
+            {editingStore ? (
+              <form onSubmit={handleSaveStore} className="space-y-2">
+                <input
+                  type="text"
+                  value={storeNameInput}
+                  onChange={(e) => setStoreNameInput(e.target.value)}
+                  className="w-full h-10 bg-slate-50 border p-3 rounded-xl font-black text-slate-900 text-xs"
+                  placeholder="Your Store / Brand Name"
+                  required
+                />
+                <input
+                  type="tel"
+                  value={storeWhatsappInput}
+                  onChange={(e) => setStoreWhatsappInput(e.target.value)}
+                  className="w-full h-10 bg-slate-50 border p-3 rounded-xl font-bold text-slate-900 text-xs"
+                  placeholder="WhatsApp number e.g. 0801 234 5678"
+                  required
+                />
+                <select
+                  value={storeStateInput}
+                  onChange={(e) => setStoreStateInput(e.target.value)}
+                  className="w-full h-10 bg-slate-50 border px-3 rounded-xl font-bold text-xs"
+                >
+                  {NIGERIAN_STATES.map(st => (
+                    <option key={st} value={st}>{st}</option>
+                  ))}
+                </select>
+                <div className="flex gap-2">
+                  <button type="submit" disabled={savingStore} className="flex-1 h-9 bg-blue-600 text-white rounded-xl text-[10px] font-black disabled:opacity-60">
+                    {savingStore ? 'Saving...' : 'Save Store Details'}
+                  </button>
+                  <button type="button" onClick={() => setEditingStore(false)} className="h-9 px-3 bg-slate-100 rounded-xl text-[10px] font-black">
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <>
+                <div className="font-black text-slate-900 text-base">🏪 {vendorName}</div>
+                <div className="text-xs font-bold text-slate-600">💬 {vendorWhatsapp ? `+${vendorWhatsapp}` : 'No WhatsApp number yet'}</div>
+                <div className="text-xs font-bold text-slate-600">📍 {vendorState}</div>
+                <button onClick={openStoreEditor} className="h-8 px-3 bg-slate-100 hover:bg-slate-200 rounded-xl text-[10px] font-black">
+                  ✏️ Edit Store Details
+                </button>
+              </>
+            )}
+            <p className="text-[10px] text-slate-500 font-bold">All your listings use these store details.</p>
           </div>
 
           <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-xs flex flex-col justify-between">
@@ -361,14 +509,9 @@ export default function VendorDashboard() {
 
               <div>
                 <label className="block text-xs font-black text-slate-700 uppercase mb-1">WhatsApp Phone Number</label>
-                <input
-                  type="text"
-                  value={whatsapp}
-                  onChange={(e) => setWhatsapp(e.target.value)}
-                  placeholder="2348012345678"
-                  className="w-full h-12 bg-slate-50 border p-3 rounded-xl text-xs font-bold"
-                  required
-                />
+                <div className="w-full h-12 bg-slate-100 border p-3 rounded-xl text-xs font-bold text-slate-600 flex items-center">
+                  {vendorWhatsapp ? `+${vendorWhatsapp}` : 'Add it in Store Details above'}
+                </div>
               </div>
 
               <div>
@@ -377,9 +520,8 @@ export default function VendorDashboard() {
                   type="text"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
-                  placeholder="2348012345678"
+                  placeholder="0801 234 5678"
                   className="w-full h-12 bg-slate-50 border p-3 rounded-xl text-xs font-bold"
-                  required
                 />
               </div>
             </div>
@@ -579,18 +721,7 @@ export default function VendorDashboard() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-slate-700 mb-1">WhatsApp Number</label>
-                  <input
-                    type="text"
-                    value={editWhatsapp}
-                    onChange={(e) => setEditWhatsapp(e.target.value)}
-                    className="w-full h-11 bg-slate-50 border p-3 rounded-xl"
-                    required
-                  />
-                </div>
-
+              <div className="grid grid-cols-1 gap-3">
                 <div>
                   <label className="block text-slate-700 mb-1">Phone Number</label>
                   <input
@@ -671,7 +802,7 @@ export default function VendorDashboard() {
           </div>
         </div>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 flex flex-col sm:flex-row items-center justify-between text-center text-[10px] text-slate-500 font-bold gap-4">
-          <div>&copy; {new Date().getFullYear()} goMarket Nigeria. All rights reserved. Direct peer-to-peer commerce.</div>
+          <div>&copy; <CurrentYear /> goMarket Nigeria. All rights reserved. Direct peer-to-peer commerce.</div>
         </div>
       </footer>
     </div>

@@ -3,6 +3,9 @@
 import React, { useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { toWhatsAppNumber } from '@/lib/phone';
+import { ADMIN_WHATSAPP } from '@/lib/config';
 
 interface Product {
   id: string;
@@ -31,7 +34,7 @@ interface MemberProfile {
   phone?: string;
   role?: string;
   kyc_status?: 'pending' | 'verified' | 'rejected';
-  status?: 'active' | 'deleted';
+  status?: 'active' | 'suspended' | 'deleted';
   last_seen?: string;
   id_type?: string;
   id_number?: string;
@@ -47,11 +50,15 @@ const NIGERIAN_STATES = [
 
 export default function AdminDashboard() {
   const supabase = createClient();
-  
-  // Password Authentication State
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [inputPassword, setInputPassword] = useState('');
-  const [authError, setAuthError] = useState(false);
+  const router = useRouter();
+
+  // Real login: the visitor must be signed in with an account whose role is 'admin'.
+  // The database rules (supabase/migrations) enforce this too.
+  const [authState, setAuthState] = useState<'checking' | 'admin' | 'denied'>('checking');
+  const [adminId, setAdminId] = useState<string | null>(null);
+  const [adminEmail, setAdminEmail] = useState('');
+  const isAuthenticated = authState === 'admin';
+  const [nowMs, setNowMs] = useState(0);
 
   // In-Dashboard Password Settings State
   const [currentPassInput, setCurrentPassInput] = useState('');
@@ -79,23 +86,38 @@ export default function AdminDashboard() {
   // Verified Vendors Set
   const [verifiedVendors, setVerifiedVendors] = useState<Record<string, boolean>>({});
 
-  // Get active password from LocalStorage or default to 'admin123'
-  const getStoredPassword = () => {
-    if (typeof window !== 'undefined') {
-      return localStorage.getItem('gomarket_admin_secret') || 'admin123';
-    }
-    return 'admin123';
-  };
-
-  // Check Session Storage on Mount for Password Login
+  // Check the signed-in account on mount
   useEffect(() => {
-    const authStatus = sessionStorage.getItem('gomarket_admin_auth');
-    if (authStatus === 'true') {
-      setIsAuthenticated(true);
+    async function checkAdmin() {
+      // Clean up the old browser-stored password from the previous version
+      localStorage.removeItem('gomarket_admin_secret');
+      sessionStorage.removeItem('gomarket_admin_auth');
+
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) {
+        router.replace('/login?next=/admin/dashboard');
+        return;
+      }
+      const { data: profile } = await supabase
+        .from('profiles')
+        .select('role, status')
+        .eq('id', user.id)
+        .maybeSingle();
+
+      if (profile?.role === 'admin' && profile?.status !== 'suspended' && profile?.status !== 'deleted') {
+        setAdminId(user.id);
+        setAdminEmail(user.email || '');
+        setAuthState('admin');
+      } else {
+        setAuthState('denied');
+      }
     }
+    checkAdmin();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function fetchData() {
+    setNowMs(Date.now());
     const { data: productData, error: productError } = await supabase
       .from('products')
       .select('*')
@@ -123,33 +145,12 @@ export default function AdminDashboard() {
     }
   }, [isAuthenticated, supabase]);
 
-  // Handle Admin Password Submission
-  const handleLoginSubmit = (e: React.FormEvent) => {
+  // Change the admin's real account password (stored securely by Supabase)
+  const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    const currentPassword = getStoredPassword();
 
-    if (inputPassword === currentPassword) {
-      setIsAuthenticated(true);
-      sessionStorage.setItem('gomarket_admin_auth', 'true');
-      setAuthError(false);
-    } else {
-      setAuthError(true);
-      setInputPassword('');
-    }
-  };
-
-  // Handle Password Change from Dashboard Settings
-  const handleChangePassword = (e: React.FormEvent) => {
-    e.preventDefault();
-    const activePassword = getStoredPassword();
-
-    if (currentPassInput !== activePassword) {
-      alert('❌ Your current password is incorrect!');
-      return;
-    }
-
-    if (newPassInput.length < 4) {
-      alert('❌ New password must be at least 4 characters long!');
+    if (newPassInput.length < 8) {
+      alert('❌ New password must be at least 8 characters long!');
       return;
     }
 
@@ -158,16 +159,31 @@ export default function AdminDashboard() {
       return;
     }
 
-    localStorage.setItem('gomarket_admin_secret', newPassInput);
+    // Confirm the current password before changing it
+    const { error: verifyError } = await supabase.auth.signInWithPassword({
+      email: adminEmail,
+      password: currentPassInput,
+    });
+    if (verifyError) {
+      alert('❌ Your current password is incorrect!');
+      return;
+    }
+
+    const { error } = await supabase.auth.updateUser({ password: newPassInput });
+    if (error) {
+      alert('❌ Could not update password: ' + error.message);
+      return;
+    }
+
     alert('🎉 Admin password successfully updated!');
     setCurrentPassInput('');
     setNewPassInput('');
     setConfirmPassInput('');
   };
 
-  const handleLogout = () => {
-    sessionStorage.removeItem('gomarket_admin_auth');
-    setIsAuthenticated(false);
+  const handleLogout = async () => {
+    await supabase.auth.signOut();
+    router.replace('/login');
   };
 
   const handleToggleSponsored = async (productId: string, currentStatus: boolean) => {
@@ -212,16 +228,27 @@ export default function AdminDashboard() {
     }
   };
 
+  // Suspending blocks the user from logging in, signs them out of the dashboard
+  // and hides all their listings from the marketplace. Restoring undoes all of it.
   const handleToggleAccountStatus = async (memberId: string, currentStatus?: string) => {
-    const targetStatus = currentStatus === 'deleted' ? 'active' : 'deleted';
-    const { error } = await supabase
-      .from('profiles')
-      .update({ status: targetStatus })
-      .eq('id', memberId);
+    if (memberId === adminId) {
+      alert('You cannot suspend your own admin account.');
+      return;
+    }
+    const isBlocked = currentStatus === 'suspended' || currentStatus === 'deleted';
+    const targetStatus = isBlocked ? 'active' : 'suspended';
+    if (!isBlocked && !confirm('Suspend this account? They will be logged out and their listings hidden.')) return;
+
+    const { error } = await supabase.rpc('admin_set_account_status', {
+      target_user: memberId,
+      new_status: targetStatus,
+    });
 
     if (!error) {
       setMembers(prev => prev.map(m => m.id === memberId ? { ...m, status: targetStatus } : m));
       alert(`Account status changed to ${targetStatus.toUpperCase()}`);
+    } else {
+      alert('Failed to change account status: ' + error.message);
     }
   };
 
@@ -230,11 +257,11 @@ export default function AdminDashboard() {
   const activeFlashCount = products.filter(p => p.is_flash_sale).length;
   const flaggedCount = products.filter(p => p.is_flagged).length;
 
-  const activeMembers = members.filter(m => m.status !== 'deleted');
+  const activeMembers = members.filter(m => m.status !== 'deleted' && m.status !== 'suspended');
   const totalRegisteredUsers = activeMembers.length;
-  const deletedUsersList = members.filter(m => m.status === 'deleted');
+  const deletedUsersList = members.filter(m => m.status === 'deleted' || m.status === 'suspended');
   
-  const fifteenMinsAgo = new Date(Date.now() - 15 * 60 * 1000);
+  const fifteenMinsAgo = new Date(nowMs - 15 * 60 * 1000);
   const usersOnlineCount = activeMembers.filter(m => {
     if (!m.last_seen) return false;
     return new Date(m.last_seen) > fifteenMinsAgo;
@@ -246,7 +273,7 @@ export default function AdminDashboard() {
   products.forEach(p => {
     const name = p.vendor_name || 'Verified Store';
     if (!vendorsMap.has(name)) {
-      vendorsMap.set(name, { name, count: 0, phone: p.phone || p.whatsapp || '2348012345678', whatsapp: p.whatsapp || p.phone || '2348012345678' });
+      vendorsMap.set(name, { name, count: 0, phone: toWhatsAppNumber(p.phone || p.whatsapp) || ADMIN_WHATSAPP, whatsapp: toWhatsAppNumber(p.whatsapp || p.phone) || ADMIN_WHATSAPP });
     }
     vendorsMap.get(name).count += 1;
   });
@@ -276,42 +303,22 @@ export default function AdminDashboard() {
     return matchesSearch && matchesStatus;
   });
 
-  // RENDER LOGIN GATE IF NOT AUTHENTICATED
+  // Only signed-in admins get past this point
+  if (authState === 'checking') {
+    return <div className="min-h-screen bg-slate-950 flex items-center justify-center text-white text-xs font-bold">Checking admin access...</div>;
+  }
+
   if (!isAuthenticated) {
     return (
       <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4 font-sans">
-        <div className="bg-slate-900 border border-slate-800 rounded-3xl p-8 max-w-md w-full shadow-2xl space-y-6 text-white">
-          <div className="text-center space-y-2">
-            <span className="text-4xl">🛡️</span>
-            <h1 className="text-xl font-black tracking-tight">Admin Command Center</h1>
-            <p className="text-xs text-slate-400 font-bold uppercase tracking-wider">Secure Access Required</p>
-          </div>
-
-          <form onSubmit={handleLoginSubmit} className="space-y-4">
-            <div>
-              <label className="block text-xs font-black text-slate-300 uppercase mb-1.5">Enter Admin Password</label>
-              <input
-                type="password"
-                placeholder="••••••••••••"
-                value={inputPassword}
-                onChange={(e) => setInputPassword(e.target.value)}
-                className="w-full h-12 bg-slate-950 border border-slate-700 px-4 rounded-xl text-sm font-bold text-white focus:outline-none focus:border-blue-500"
-                required
-              />
-              {authError && (
-                <p className="text-[11px] text-rose-500 font-bold mt-1.5">❌ Incorrect password. Please try again.</p>
-              )}
-            </div>
-
-            <button
-              type="submit"
-              className="w-full h-12 bg-blue-600 hover:bg-blue-700 text-white font-black rounded-xl text-xs uppercase tracking-wider shadow-lg transition"
-            >
-              Unlock Dashboard 🔓
+        <div className="bg-slate-900 border border-slate-800 rounded-3xl p-8 max-w-md w-full shadow-2xl space-y-6 text-white text-center">
+          <span className="text-4xl">🛡️</span>
+          <h1 className="text-xl font-black tracking-tight">Admin Access Only</h1>
+          <p className="text-xs text-slate-400 font-bold">This account does not have admin rights.</p>
+          <div className="flex flex-col gap-2">
+            <button onClick={handleLogout} className="w-full h-12 bg-blue-600 hover:bg-blue-700 text-white font-black rounded-xl text-xs uppercase tracking-wider shadow-lg transition">
+              Sign in with an admin account
             </button>
-          </form>
-
-          <div className="text-center pt-2 border-t border-slate-800">
             <Link href="/" className="text-xs font-bold text-slate-400 hover:text-white transition">
               ← Return to Homepage
             </Link>
@@ -343,7 +350,7 @@ export default function AdminDashboard() {
               <span>Online: <strong className="text-white">{usersOnlineCount}</strong></span>
             </div>
             <button onClick={handleLogout} className="h-9 px-3 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-black shadow transition">
-              Lock 🔒
+              Log out 🔒
             </button>
             <Link href="/" className="h-9 px-4 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-black flex items-center shadow-md">Homepage 🏠</Link>
           </div>
@@ -385,7 +392,7 @@ export default function AdminDashboard() {
             {pendingKYCCount > 0 && <span className="bg-amber-500 text-slate-950 text-[9px] px-1.5 py-0.2 rounded-full font-black">{pendingKYCCount}</span>}
           </button>
           <button onClick={() => setActiveTab('users')} className={`h-10 px-4 rounded-xl text-xs font-black transition cursor-pointer ${activeTab === 'users' ? 'bg-slate-900 text-white shadow' : 'bg-white border text-slate-600 hover:bg-slate-50'}`}>👤 Users & Online ({totalRegisteredUsers})</button>
-          <button onClick={() => setActiveTab('deleted')} className={`h-10 px-4 rounded-xl text-xs font-black transition cursor-pointer ${activeTab === 'deleted' ? 'bg-slate-900 text-white shadow' : 'bg-white border text-slate-600 hover:bg-slate-50'}`}>🗑️ Deleted Accounts ({deletedUsersList.length})</button>
+          <button onClick={() => setActiveTab('deleted')} className={`h-10 px-4 rounded-xl text-xs font-black transition cursor-pointer ${activeTab === 'deleted' ? 'bg-slate-900 text-white shadow' : 'bg-white border text-slate-600 hover:bg-slate-50'}`}>🚫 Suspended Accounts ({deletedUsersList.length})</button>
           <button onClick={() => setActiveTab('promotions')} className={`h-10 px-4 rounded-xl text-xs font-black transition cursor-pointer ${activeTab === 'promotions' ? 'bg-slate-900 text-white shadow' : 'bg-white border text-slate-600 hover:bg-slate-50'}`}>📢 Banners</button>
           <button onClick={() => setActiveTab('analytics')} className={`h-10 px-4 rounded-xl text-xs font-black transition cursor-pointer ${activeTab === 'analytics' ? 'bg-slate-900 text-white shadow' : 'bg-white border text-slate-600 hover:bg-slate-50'}`}>📊 Analytics</button>
           <button onClick={() => setActiveTab('moderation')} className={`h-10 px-4 rounded-xl text-xs font-black transition cursor-pointer ${activeTab === 'moderation' ? 'bg-slate-900 text-white shadow' : 'bg-white border text-slate-600 hover:bg-slate-50'}`}>🚨 Flagged ({flaggedCount})</button>
@@ -456,7 +463,7 @@ export default function AdminDashboard() {
                     <div className="grid grid-cols-3 gap-2 pt-2 border-t">
                       <a href={`https://wa.me/${vendor.whatsapp}`} target="_blank" rel="noopener noreferrer" className="h-9 bg-emerald-600 text-white rounded-xl text-[10px] font-black flex items-center justify-center">WhatsApp 💬</a>
                       <button onClick={() => handleToggleVerifiedVendor(vendor.name)} className={`h-9 rounded-xl text-[10px] font-black border ${isVerified ? 'bg-amber-100 text-amber-800' : 'bg-blue-50 text-blue-700'}`}>{isVerified ? 'Revoke Badge' : 'Grant Badge ⭐'}</button>
-                      <a href={`tel:${vendor.phone}`} className="h-9 bg-slate-900 text-white rounded-xl text-[10px] font-black flex items-center justify-center">Call 📞</a>
+                      <a href={`tel:+${vendor.phone}`} className="h-9 bg-slate-900 text-white rounded-xl text-[10px] font-black flex items-center justify-center">Call 📞</a>
                     </div>
                   </div>
                 );
@@ -558,7 +565,7 @@ export default function AdminDashboard() {
                       <td className="py-3 uppercase text-[10px]">{u.role || 'Vendor'}</td>
                       <td className="py-3 text-slate-500">{u.last_seen ? new Date(u.last_seen).toLocaleString() : 'Recently'}</td>
                       <td className="py-3 text-right">
-                        <button onClick={() => handleToggleAccountStatus(u.id, u.status)} className="h-8 px-3 bg-rose-50 text-rose-600 border border-rose-200 rounded-lg text-[10px] font-black">Suspend / Delete</button>
+                        <button onClick={() => handleToggleAccountStatus(u.id, u.status)} className="h-8 px-3 bg-rose-50 text-rose-600 border border-rose-200 rounded-lg text-[10px] font-black">Suspend 🚫</button>
                       </td>
                     </tr>
                   ))}
@@ -576,7 +583,7 @@ export default function AdminDashboard() {
         {/* TAB 5: DELETED ACCOUNTS */}
         {activeTab === 'deleted' && (
           <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-xs space-y-4">
-            <h3 className="text-sm font-black uppercase text-slate-900 border-b pb-3">Deleted / Suspended Accounts ({deletedUsersList.length})</h3>
+            <h3 className="text-sm font-black uppercase text-slate-900 border-b pb-3">Suspended Accounts ({deletedUsersList.length})</h3>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>

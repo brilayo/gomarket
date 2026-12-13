@@ -2,9 +2,10 @@
 
 import React from 'react';
 import Link from 'next/link';
+import CurrentYear from '@/components/CurrentYear';
+import { ADMIN_WHATSAPP } from '@/lib/config';
 
 export default function InfoCenterPage() {
-  const currentYear = new Date().getFullYear();
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] font-sans text-slate-900 flex flex-col justify-between">
@@ -189,7 +190,7 @@ export default function InfoCenterPage() {
             <a href="mailto:support@gomarket.ng" className="bg-blue-600 hover:bg-blue-500 text-white font-black text-xs px-4 py-2.5 rounded-xl transition shadow">
               ✉️ Email Desk: support@gomarket.ng
             </a>
-            <a href="https://wa.me/2348012345678" target="_blank" rel="noopener noreferrer" className="bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs px-4 py-2.5 rounded-xl transition shadow">
+            <a href={`https://wa.me/${ADMIN_WHATSAPP}`} target="_blank" rel="noopener noreferrer" className="bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs px-4 py-2.5 rounded-xl transition shadow">
               💬 Direct Legal / Compliance Desk
             </a>
           </div>
@@ -199,7 +200,7 @@ export default function InfoCenterPage() {
 
       {/* Footer */}
       <footer className="bg-slate-900 text-slate-500 border-t border-slate-800 py-8 text-center text-xs font-bold">
-        <div>&copy; {currentYear} goMarket Nigeria. All rights reserved. Peer-to-peer commerce directory.</div>
+        <div>&copy; <CurrentYear /> goMarket Nigeria. All rights reserved. Peer-to-peer commerce directory.</div>
       </footer>
     </div>
   );

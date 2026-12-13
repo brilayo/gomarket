@@ -3,6 +3,10 @@
 import React, { useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import Link from 'next/link';
+import { useParams } from 'next/navigation';
+import CurrentYear from '@/components/CurrentYear';
+import { ADMIN_WHATSAPP } from '@/lib/config';
+import { toWhatsAppNumber } from '@/lib/phone';
 
 interface Product {
   id: string;
@@ -19,11 +23,13 @@ interface Product {
   is_flash_sale?: boolean;
   is_available?: boolean;
   vendor_name?: string;
+  vendor_id?: string;
   phone?: string;
   whatsapp?: string;
 }
 
-export default function VendorStorefrontPage({ params }: { params: { slug: string } }) {
+export default function VendorStorefrontPage() {
+  const params = useParams<{ slug: string }>();
   const supabase = createClient();
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
@@ -35,7 +41,7 @@ export default function VendorStorefrontPage({ params }: { params: { slug: strin
   useEffect(() => {
     async function fetchStorefrontData() {
       setLoading(true);
-      const cleanSlug = params.slug;
+      const cleanSlug = decodeURIComponent(params.slug || '');
 
       const { data, error } = await supabase
         .from('products')
@@ -46,14 +52,14 @@ export default function VendorStorefrontPage({ params }: { params: { slug: strin
         // Filter items that match the store name / slug context
         const matched = data.filter((p) => {
           const formatted = (p.vendor_name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-');
-          return formatted === cleanSlug || p.vendor_name?.toLowerCase() === cleanSlug.replace(/-/g, ' ');
+          return p.vendor_id === cleanSlug || formatted === cleanSlug || p.vendor_name?.toLowerCase() === cleanSlug.replace(/-/g, ' ');
         });
 
         if (matched.length > 0) {
           setProducts(matched);
           setStoreName(matched[0].vendor_name || 'Verified Merchant');
           setStoreLocation(matched[0].location || 'Nigeria');
-          setContactNumber(matched[0].whatsapp || matched[0].phone || '2348012345678');
+          setContactNumber(matched[0].whatsapp || matched[0].phone || ADMIN_WHATSAPP);
         } else {
           setProducts(data.slice(0, 8)); // Fallback sample if exact slug match isn't found
         }
@@ -63,8 +69,8 @@ export default function VendorStorefrontPage({ params }: { params: { slug: strin
     fetchStorefrontData();
   }, [params.slug, supabase]);
 
-  const waNumber = contactNumber.replace(/[^0-9]/g, '') || '2348012345678';
-  const mainWaLink = `https://wa.me/${waNumber}?text=${encodeURIComponent(`Hello \${storeName}, I am contacting you from your goMarket official storefront!`)}`;
+  const waNumber = contactNumber.replace(/[^0-9]/g, '') || ADMIN_WHATSAPP;
+  const mainWaLink = `https://wa.me/${toWhatsAppNumber(waNumber)}?text=${encodeURIComponent(`Hello ${storeName}, I am contacting you from your goMarket official storefront!`)}`;
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] font-sans text-slate-900 pb-20">
@@ -110,7 +116,7 @@ export default function VendorStorefrontPage({ params }: { params: { slug: strin
               <span>💬</span> Chat Store Owner
             </a>
             <a
-              href={`tel:${contactNumber}`}
+              href={`tel:+${toWhatsAppNumber(contactNumber)}`}
               className="h-11 px-6 bg-white/10 hover:bg-white/20 text-white font-black rounded-2xl text-xs flex items-center gap-2 transition-all border border-white/20"
             >
               <span>📞</span> Call Store
@@ -172,7 +178,7 @@ export default function VendorStorefrontPage({ params }: { params: { slug: strin
 
                 <div className="grid grid-cols-2 gap-2 pt-2" onClick={(e) => e.stopPropagation()}>
                   <a
-                    href={`https://wa.me/${waNumber}?text=${encodeURIComponent(`Hello \${storeName}, I saw your product "${item.title}" for ₦${Number(item.price).toLocaleString()} on your goMarket store page. Is it still available?`)}`}
+                    href={`https://wa.me/${toWhatsAppNumber(waNumber)}?text=${encodeURIComponent(`Hello ${storeName}, I saw your product "${item.title}" for ₦${Number(item.price).toLocaleString()} on your goMarket store page. Is it still available?`)}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="h-9 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-[10px] font-black flex items-center justify-center gap-1 transition-all"
@@ -180,7 +186,7 @@ export default function VendorStorefrontPage({ params }: { params: { slug: strin
                     💬 Chat
                   </a>
                   <a
-                    href={`tel:${contactNumber}`}
+                    href={`tel:+${toWhatsAppNumber(contactNumber)}`}
                     className="h-9 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl text-[10px] font-black flex items-center justify-center gap-1 transition-all"
                   >
                     📞 Call
@@ -194,7 +200,7 @@ export default function VendorStorefrontPage({ params }: { params: { slug: strin
 
       {/* Footer */}
       <footer className="bg-slate-900 text-slate-400 border-t border-slate-800 mt-20 pt-10 pb-8 text-center text-xs">
-        <p>© {new Date().getFullYear()} {storeName} • Powered by goMarket Nigeria direct commerce platform.</p>
+        <p>© <CurrentYear /> {storeName} • Powered by goMarket Nigeria direct commerce platform.</p>
       </footer>
 
     </div>

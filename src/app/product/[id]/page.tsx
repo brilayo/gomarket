@@ -3,6 +3,9 @@
 import React, { useEffect, useState, use } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import Link from 'next/link';
+import CurrentYear from '@/components/CurrentYear';
+import { ADMIN_WHATSAPP } from '@/lib/config';
+import { toWhatsAppNumber } from '@/lib/phone';
 
 interface Product {
   id: string;
@@ -73,12 +76,9 @@ export default function SingleProductPage({ params }: { params: Promise<{ id: st
         setProduct(data);
         setSelectedImage(data.image_url_1);
 
-        // Increment view count
-        const updatedViews = (data.views_count || 0) + 1;
-        await supabase
-          .from('products')
-          .update({ views_count: updatedViews })
-          .eq('id', productId);
+        // Increment view count via a database function (visitors are not
+        // allowed to edit products directly)
+        await supabase.rpc('increment_product_views', { row_id: productId });
 
         // 2. Fetch all products to reliably match vendor inventory
         const targetVendor = (data.vendor_name || data.seller_name || '').toLowerCase().trim();
@@ -106,9 +106,9 @@ export default function SingleProductPage({ params }: { params: Promise<{ id: st
   const handleSendOffer = (e: React.FormEvent) => {
     e.preventDefault();
     if (!product || !offerPrice) return;
-    const phone = product.whatsapp || product.phone || '2348012345678';
+    const phone = product.whatsapp || product.phone || ADMIN_WHATSAPP;
     const message = `Hello, I'm ${offerName || 'a buyer'}. I want to make an offer of ₦${Number(offerPrice).toLocaleString()} for your item: "${product.title}" (Listed at ₦${Number(product.price).toLocaleString()}) on goMarket NG.`;
-    window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`, '_blank');
+    window.open(`https://wa.me/${toWhatsAppNumber(phone)}?text=${encodeURIComponent(message)}`, '_blank');
     setShowOfferModal(false);
     setOfferPrice('');
     setOfferName('');
@@ -140,9 +140,9 @@ export default function SingleProductPage({ params }: { params: Promise<{ id: st
   };
 
   const reportListing = () => {
-    const adminPhone = '2348012345678';
+    const adminPhone = ADMIN_WHATSAPP;
     const message = `Hello Admin, I am reporting an issue/suspicious activity regarding listing ID: ${product?.id} ("${product?.title}") on goMarket NG. Please investigate.`;
-    window.open(`https://wa.me/${adminPhone}?text=${encodeURIComponent(message)}`, '_blank');
+    window.open(`https://wa.me/${toWhatsAppNumber(adminPhone)}?text=${encodeURIComponent(message)}`, '_blank');
   };
 
   const copyListingLink = () => {
@@ -332,7 +332,7 @@ export default function SingleProductPage({ params }: { params: Promise<{ id: st
               <div className="space-y-3 pt-6 border-t border-slate-100">
                 <div className="grid grid-cols-2 gap-3">
                   <a
-                    href={`https://wa.me/${product.whatsapp || product.phone || '2348012345678'}?text=${encodeURIComponent(whatsappMsg)}`}
+                    href={`https://wa.me/${toWhatsAppNumber(product.whatsapp || product.phone || ADMIN_WHATSAPP)}?text=${encodeURIComponent(whatsappMsg)}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="h-12 bg-emerald-600 hover:bg-emerald-700 text-white font-black rounded-xl text-xs flex items-center justify-center gap-2 shadow-md transition"
@@ -340,7 +340,7 @@ export default function SingleProductPage({ params }: { params: Promise<{ id: st
                     Chat on WhatsApp 💬
                   </a>
                   <a
-                    href={`tel:${product.phone || product.whatsapp || '2348012345678'}`}
+                    href={`tel:+${toWhatsAppNumber(product.phone || product.whatsapp || ADMIN_WHATSAPP)}`}
                     className="h-12 bg-slate-900 hover:bg-slate-800 text-white font-black rounded-xl text-xs flex items-center justify-center gap-2 shadow-md transition"
                   >
                     Call Vendor 📞
@@ -478,7 +478,7 @@ export default function SingleProductPage({ params }: { params: Promise<{ id: st
           </div>
         </div>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 flex flex-col sm:flex-row items-center justify-between text-center text-[10px] text-slate-500 font-bold gap-4">
-          <div>&copy; {new Date().getFullYear()} goMarket Nigeria. All rights reserved. Direct peer-to-peer commerce.</div>
+          <div>&copy; <CurrentYear /> goMarket Nigeria. All rights reserved. Direct peer-to-peer commerce.</div>
         </div>
       </footer>
 
